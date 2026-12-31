@@ -77,6 +77,7 @@ const ICONS = {
   prev: '<path d="M15 18l-6-6 6-6"/>',
   next: '<path d="M9 18l6-6-6-6"/>',
   more: '<circle cx="5" cy="12" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="19" cy="12" r="1.25"/>',
+  moreV: '<circle cx="12" cy="5" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="12" cy="19" r="1.25"/>',
   skip: '<path d="M6 12h12"/>',
   minus: '<path d="M5 12h14"/>',
 };
@@ -1031,9 +1032,9 @@ function todayScreen() {
         short && h('span', { class: 'badge warning' }, `Last week ${short.done} of ${short.target}`),
         missed > 0 && h('span', { class: 'badge warning' }, `${isQuit ? 'Not logged' : 'Missed'} ${missed} ${missed === 1 ? 'day' : 'days'}`),
       ),
-      counts && h('button', { class: 'more', type: 'button', 'aria-label': `One less for ${habit.title}`, disabled: amount <= 0, onclick: () => setAmount(habit, key, amount - 1) }, icon('minus', 20, 2)),
-      counts && h('button', { class: 'more', type: 'button', 'aria-label': `One more for ${habit.title}`, onclick: () => setAmount(habit, key, amount + 1) }, icon('plus', 20, 2)),
-      h('button', { class: 'more', type: 'button', 'aria-label': `More options for ${habit.title}`, onclick: () => habitMenu(habit, day) }, icon('more', 20, 2)),
+      counts && h('button', { class: 'more step', type: 'button', 'aria-label': `One less for ${habit.title}`, disabled: amount <= 0, onclick: () => setAmount(habit, key, amount - 1) }, icon('minus', 20, 2)),
+      counts && h('button', { class: 'more step', type: 'button', 'aria-label': `One more for ${habit.title}`, onclick: () => setAmount(habit, key, amount + 1) }, icon('plus', 20, 2)),
+      h('button', { class: 'more menu', type: 'button', 'aria-label': `More options for ${habit.title}`, onclick: () => habitMenu(habit, day) }, icon('moreV', 18, 2)),
     );
   };
 

@@ -138,8 +138,12 @@ a { color: var(--brand-700); }
 .hero :focus-visible { outline-color: var(--ink); }
 
 /* Today: habit rows */
-.habit-row { display: flex; align-items: stretch; gap: 6px; }
-.habit-row .habit { flex: 1; min-width: 0; width: auto; }
+/* One card per habit: the check-off area fills it, and the small menu sits at its right edge. */
+.habit-row { display: flex; align-items: stretch; background: var(--surface-0); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+.habit-row .habit { flex: 1; min-width: 0; width: auto; border: 0; border-radius: 0; background: transparent; }
+.habit-row .more.menu { width: 40px; min-height: 44px; border: 0; border-radius: 0; background: transparent; }
+.habit-row .more.step { align-self: center; width: 40px; height: 40px; margin-left: 4px; }
+.habit-row button:focus-visible { outline-offset: -3px; }
 .more {
   flex: none;
   display: flex;
