@@ -35,6 +35,7 @@ const state = {
   members: [], // { group_id, user_id }
   profiles: new Map(), // user id -> nickname
   progress: new Map(), // user id -> { day_pct, week_pct, month_pct }
+  streaks: new Map(), // group id -> { current_streak, best_streak, kept_today, sharing_today }
   authMode: 'signin',
   authMessage: null,
   booting: true,
@@ -194,18 +195,20 @@ async function loadOwn() {
 }
 
 async function loadGroup() {
-  const [groups, members, profiles, progress] = await Promise.all([
+  const [groups, members, profiles, progress, streaks] = await Promise.all([
     sb.from('groups').select('id, name, invite_code, owner_id').order('created_at'),
     sb.from('group_members').select('group_id, user_id'),
     sb.from('profiles').select('id, display_name'),
     sb.rpc('group_progress', { today: ymd(today()) }),
+    sb.rpc('group_streaks', { today: ymd(today()) }),
   ]);
-  for (const result of [groups, members, profiles, progress]) if (result.error) throw result.error;
+  for (const result of [groups, members, profiles, progress, streaks]) if (result.error) throw result.error;
 
   state.groups = groups.data;
   state.members = members.data;
   state.profiles = new Map(profiles.data.map((p) => [p.id, p.display_name]));
   state.progress = new Map(progress.data.map((row) => [row.user_id, row]));
+  state.streaks = new Map(streaks.data.map((row) => [row.group_id, row]));
 }
 
 async function loadEverything() {
@@ -996,6 +999,25 @@ function progressRow(name, row, hiddenText) {
   );
 }
 
+// The streak a group keeps alive together: it grows on each day that every
+// sharing member keeps their day.
+function streakBlock(streak) {
+  if (!streak || streak.sharing_today < 2) {
+    return h('p', { class: 'small muted' }, 'A group streak starts once two members share their progress.');
+  }
+  const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
+  return h('div', { class: 'streak' },
+    h('div', {},
+      h('p', { class: 'label' }, 'Group streak'),
+      h('p', { class: 'streak-num' }, days(streak.current_streak)),
+    ),
+    h('div', { class: 'small', style: 'text-align: right' },
+      h('p', {}, `${streak.kept_today} of ${streak.sharing_today} have kept today`),
+      h('p', { class: 'muted' }, `Best: ${days(streak.best_streak)}`),
+    ),
+  );
+}
+
 function groupScreen() {
   const me = state.user.id;
   const sharing = !!(state.profile && state.profile.share_progress);
@@ -1035,6 +1057,7 @@ function groupScreen() {
         h('button', { class: 'btn secondary small', type: 'button', onclick: () => copyInvite(group) }, 'Invite'),
       ),
       h('p', { class: 'small muted' }, 'Invite code: ', h('span', { class: 'code' }, group.invite_code)),
+      streakBlock(state.streaks.get(group.id)),
       h('hr', { class: 'divider' }),
       progressRow(`${state.profile ? state.profile.display_name : 'You'} (you)`, state.progress.get(me), ''),
       !sharing && h('p', { class: 'small muted' }, 'Only you can see your numbers. Switch sharing on below to show them to the group.'),
@@ -1070,7 +1093,7 @@ function groupScreen() {
       }),
       h('span', {},
         h('span', { class: 'strong' }, 'Share my progress with my groups'),
-        h('span', { class: 'hint' }, 'Members see three percentages: today, this week and this month. They never see your habits, goals or notes.'),
+        h('span', { class: 'hint' }, 'Members see three percentages: today, this week and this month. Your kept days also count toward the group streak. They never see your habits, goals or notes.'),
       ),
     ),
   );
@@ -1204,7 +1227,7 @@ function setUser(user) {
   }
   if (next) loadEverything();
   else {
-    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), tab: 'today', loading: true });
+    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), tab: 'today', loading: true });
     render();
   }
 }
