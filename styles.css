@@ -1,24 +1,26 @@
-/* Habit journal, styled with the CondoGenie brand tokens. */
+/* Habit journal: "Sunrise" colours (vivid orange, deep plum text, amber highlight). */
 :root {
-  --brand-500: #8fb339;
-  --brand-400: #b7ce63;
-  --brand-100: #c7d59f;
-  --brand-700: #4b5842;
-  --brand-800: #3c4735;
-  --slate-100: #d2d7df;
-  --ink: #353535;
-  --ink-muted: #66655a;
-  --ink-subtle: #8a897c;
+  --brand-500: #ff5a36;
+  --brand-400: #ff7a5c;
+  --brand-300: #ff8a70;
+  --brand-100: #ffd3c7;
+  --brand-700: #c2300f;
+  --brand-800: #9e2409;
+  --slate-100: #ffc233;
+  --ink: #1f1235;
+  --ink-muted: #5e5470;
+  --ink-subtle: #9a8c94;
   --surface-0: #ffffff;
-  --surface-100: #eef0ec;
-  --surface-200: #daddd8;
-  --border: #bdbbb0;
-  --border-strong: #8a897c;
+  --surface-100: #fff7f0;
+  --surface-200: #f3e3da;
+  --border: #e8d9cf;
+  --missed: #cdbfc6;
+  --border-strong: #9a8c94;
   --warning: #9a6a00;
   --warning-100: #fdf3d7;
   --danger: #b3261e;
   --danger-100: #fce4e2;
-  --overlay: #35353599;
+  --overlay: #1f123599;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
@@ -101,6 +103,22 @@ a { color: var(--brand-700); }
   border-radius: var(--radius-md);
 }
 .divider { border: 0; border-top: 1px solid var(--surface-200); margin: 0; }
+
+/* Today: colour block at the top */
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin: -28px -20px 0;
+  padding: 28px 20px 24px;
+  border-radius: 0 0 28px 28px;
+  background: var(--brand-500);
+  color: var(--ink);
+}
+.hero .label, .hero .muted, .hero .head .count b { color: var(--ink); }
+.hero .title { font-size: 34px; line-height: 40px; font-weight: 700; }
+.hero .segments span { background: var(--brand-300); }
+.hero .segments span.on { background: var(--surface-0); }
 
 /* Today: habit rows */
 .habit {
@@ -272,7 +290,7 @@ a { color: var(--brand-700); }
 .year .n { font-size: 10px; line-height: 11px; color: var(--ink-muted); text-align: right; }
 .year .c { height: 11px; border-radius: 3px; }
 .c.done { background: var(--brand-500); }
-.c.missed { background: var(--border); }
+.c.missed { background: var(--missed); }
 .c.today { background: var(--slate-100); box-shadow: inset 0 0 0 1px var(--ink); }
 .c.ahead, .c.off { background: var(--surface-0); box-shadow: inset 0 0 0 1px var(--surface-200); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; line-height: 18px; }
@@ -327,7 +345,7 @@ dialog {
   border-radius: var(--radius-lg);
   background: var(--surface-0);
   color: var(--ink);
-  box-shadow: 0 16px 40px #35353529;
+  box-shadow: 0 16px 40px #1f123529;
 }
 dialog::backdrop { background: var(--overlay); }
 dialog form { display: flex; flex-direction: column; gap: 16px; }

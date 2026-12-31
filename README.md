@@ -19,7 +19,7 @@ A small personal tracking app in the spirit of a bullet journal: set goals for t
 | File | Purpose |
 | --- | --- |
 | `index.html` | Page shell |
-| `styles.css` | Look and layout (CondoGenie brand colours and type) |
+| `styles.css` | Look and layout ("Sunrise" colours: orange, plum and amber) |
 | `app.js` | Screens, forms and talking to Supabase |
 | `logic.js` | Date, streak and progress calculations |
 | `config.js` | Supabase connection details |
