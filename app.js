@@ -37,6 +37,7 @@ const state = {
   groups: [],
   members: [], // { group_id, user_id }
   profiles: new Map(), // user id -> nickname
+  avatars: new Map(), // user id -> temporary link to that person's photo
   progress: new Map(), // user id -> { day_pct, week_pct, month_pct }
   streaks: new Map(), // group id -> { current_streak, best_streak, kept_today, sharing_today }
   authMode: 'signin',
@@ -68,6 +69,7 @@ const ICONS = {
   goals: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
   year: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
   group: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  profile: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   prev: '<path d="M15 18l-6-6 6-6"/>',
   next: '<path d="M9 18l6-6-6-6"/>',
@@ -169,7 +171,7 @@ async function loadOwn() {
   const from = ymd(lookback < jan1 ? lookback : jan1);
 
   const [profile, goals, habits, checkins, notes, reviews] = await Promise.all([
-    sb.from('profiles').select('id, display_name, share_progress').eq('id', me).maybeSingle(),
+    sb.from('profiles').select('id, display_name, share_progress, avatar_path').eq('id', me).maybeSingle(),
     sb.from('goals').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     sb.from('habits').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     fetchAll(() => sb.from('checkins').select('habit_id, day, status, amount').eq('user_id', me).gte('day', from).order('day')),
@@ -201,7 +203,7 @@ async function loadGroup() {
   const [groups, members, profiles, progress, streaks] = await Promise.all([
     sb.from('groups').select('id, name, invite_code, owner_id').order('created_at'),
     sb.from('group_members').select('group_id, user_id'),
-    sb.from('profiles').select('id, display_name'),
+    sb.from('profiles').select('id, display_name, avatar_path'),
     sb.rpc('group_progress', { today: ymd(today()) }),
     sb.rpc('group_streaks', { today: ymd(today()) }),
   ]);
@@ -212,6 +214,98 @@ async function loadGroup() {
   state.profiles = new Map(profiles.data.map((p) => [p.id, p.display_name]));
   state.progress = new Map(progress.data.map((row) => [row.user_id, row]));
   state.streaks = new Map(streaks.data.map((row) => [row.group_id, row]));
+  await loadAvatars(profiles.data);
+}
+
+// Photos are private files, so each one is shown through a link that works for an hour.
+async function loadAvatars(profiles) {
+  const withPhoto = profiles.filter((profile) => profile.avatar_path);
+  const avatars = new Map();
+  if (withPhoto.length) {
+    const { data, error } = await sb.storage.from('avatars').createSignedUrls(withPhoto.map((profile) => profile.avatar_path), 3600);
+    if (!error && data) {
+      data.forEach((entry, i) => { if (entry && entry.signedUrl) avatars.set(withPhoto[i].id, entry.signedUrl); });
+    }
+  }
+  state.avatars = avatars;
+}
+
+// A round photo, or the person's initial when they have no photo.
+function avatar(userId, name, size) {
+  const url = state.avatars.get(userId);
+  const style = `width: ${size}px; height: ${size}px; font-size: ${Math.round(size * 0.42)}px`;
+  if (url) return h('img', { class: 'avatar', src: url, alt: '', width: size, height: size, style });
+  const initial = (name || '?').trim().charAt(0).toUpperCase() || '?';
+  return h('span', { class: 'avatar initial', style, 'aria-hidden': 'true' }, initial);
+}
+
+// Crops a picture to a centred square and shrinks it to a small JPEG in the
+// browser. Only the small copy is uploaded, and details stored inside the
+// original file, such as where it was taken, are left behind.
+async function squareJpeg(file, size = 320) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error('unreadable'));
+      image.src = url;
+    });
+    const side = Math.min(image.naturalWidth, image.naturalHeight);
+    if (!side) throw new Error('unreadable');
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    canvas.getContext('2d').drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+    return await new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('unreadable'))), 'image/jpeg', 0.85);
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function uploadPhoto(file) {
+  if (!file) return;
+  const me = state.user.id;
+  const previous = state.profile ? state.profile.avatar_path : null;
+  let blob;
+  try {
+    blob = await squareJpeg(file);
+  } catch {
+    toast('That picture could not be read. Try a JPG or PNG.');
+    return;
+  }
+  toast('Saving your photo…');
+  // A new file name each time, so the old picture is never shown from a cache.
+  const path = `${me}/avatar-${Date.now()}.jpg`;
+  const upload = await sb.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '3600' });
+  if (upload.error) {
+    toast(`We couldn't save your photo. ${friendly(upload.error)}`);
+    return;
+  }
+  const saved = await sb.from('profiles').update({ avatar_path: path }).eq('id', me);
+  if (saved.error) {
+    await sb.storage.from('avatars').remove([path]);
+    toast(`We couldn't save your photo. ${friendly(saved.error)}`);
+    return;
+  }
+  if (previous) await sb.storage.from('avatars').remove([previous]);
+  await refresh();
+  toast('Photo saved.');
+}
+
+async function removePhoto() {
+  const previous = state.profile ? state.profile.avatar_path : null;
+  if (!previous || !confirm('Remove your photo?')) return;
+  const saved = await sb.from('profiles').update({ avatar_path: null }).eq('id', state.user.id);
+  if (saved.error) {
+    toast(`We couldn't remove your photo. ${friendly(saved.error)}`);
+    return;
+  }
+  await sb.storage.from('avatars').remove([previous]);
+  await refresh();
+  toast('Photo removed.');
 }
 
 async function loadEverything() {
@@ -1131,10 +1225,13 @@ function percent(value) {
   return value == null ? '–' : `${value}%`;
 }
 
-function progressRow(name, row, hiddenText) {
+function progressRow(userId, name, row, hiddenText) {
   const stat = (label, value) => h('div', { class: 'stat' }, h('b', {}, percent(value)), h('span', {}, label));
   return h('div', { class: 'member' },
-    h('p', { class: 'heading-sm', style: 'overflow-wrap: anywhere' }, name),
+    h('div', { class: 'row', style: 'gap: 8px' },
+      avatar(userId, name, 32),
+      h('p', { class: 'heading-sm grow', style: 'overflow-wrap: anywhere' }, name),
+    ),
     row
       ? h('div', { class: 'statrow' }, stat('Today', row.day_pct), stat('This week', row.week_pct), stat('This month', row.month_pct))
       : h('p', { class: 'small muted' }, hiddenText),
@@ -1201,9 +1298,9 @@ function groupScreen() {
       h('p', { class: 'small muted' }, 'Invite code: ', h('span', { class: 'code' }, group.invite_code)),
       streakBlock(state.streaks.get(group.id)),
       h('hr', { class: 'divider' }),
-      progressRow(`${state.profile ? state.profile.display_name : 'You'} (you)`, state.progress.get(me), ''),
+      progressRow(me, `${state.profile ? state.profile.display_name : 'You'} (you)`, state.progress.get(me), ''),
       !sharing && h('p', { class: 'small muted' }, 'Only you can see your numbers. Switch sharing on below to show them to the group.'),
-      others.map((id) => progressRow(state.profiles.get(id) || 'Member', state.progress.get(id), 'Progress not shared.')),
+      others.map((id) => progressRow(id, state.profiles.get(id) || 'Member', state.progress.get(id), 'Progress not shared.')),
       !others.length && h('p', { class: 'small muted' }, 'No one else has joined yet. Send the invite link to get started.'),
       h('div', { class: 'row between' },
         h('span', {}),
@@ -1248,18 +1345,55 @@ function groupScreen() {
     !state.groups.length && h('p', { class: 'muted' }, 'Compare progress with people you invite. They see how much of your plan you completed, never what your habits are.'),
     h('div', { class: 'stack-lg' }, groupCards, sharingCard),
     h('section', { class: 'card' }, createForm, h('hr', { class: 'divider' }), joinForm),
+  );
+}
+
+function profileScreen() {
+  const me = state.user.id;
+  const name = state.profile ? state.profile.display_name : '';
+  const hasPhoto = !!(state.profile && state.profile.avatar_path);
+  const picker = h('input', {
+    class: 'visually-hidden', type: 'file', accept: 'image/*',
+    onchange: (event) => { const file = event.target.files[0]; event.target.value = ''; uploadPhoto(file); },
+  });
+  return h('main', { class: 'screen' },
+    h('div', {},
+      h('p', { class: 'label' }, 'Your account'),
+      h('h1', { class: 'title' }, 'Profile'),
+    ),
+    h('section', { class: 'card' },
+      h('div', { class: 'row', style: 'gap: 16px' },
+        avatar(me, name, 88),
+        h('div', { class: 'grow stack' },
+          h('label', { class: 'btn secondary small' }, hasPhoto ? 'Change photo' : 'Add a photo', picker),
+          hasPhoto && h('button', { class: 'btn ghost small', type: 'button', onclick: removePhoto }, 'Remove photo'),
+        ),
+      ),
+      h('p', { class: 'hint' }, 'Your photo is cropped to a square. Only you and the members of your groups can see it.'),
+    ),
     h('section', { class: 'card' },
       h('div', { class: 'row between' },
         h('div', { class: 'grow' },
-          h('p', { class: 'label' }, 'Signed in as'),
-          h('p', { class: 'strong', style: 'overflow-wrap: anywhere' }, state.profile ? state.profile.display_name : ''),
-          h('p', { class: 'small muted', style: 'overflow-wrap: anywhere' }, state.user.email || ''),
+          h('p', { class: 'label' }, 'Nickname'),
+          h('p', { class: 'strong', style: 'overflow-wrap: anywhere' }, name),
         ),
-        h('button', { class: 'btn ghost small', type: 'button', onclick: nameDialog }, 'Edit nickname'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: nameDialog }, 'Edit'),
       ),
-      h('button', { class: 'btn ghost', type: 'button', onclick: passwordDialog }, 'Change password'),
-      h('button', { class: 'btn secondary', type: 'button', onclick: () => sb.auth.signOut() }, 'Sign out'),
+      h('hr', { class: 'divider' }),
+      h('div', {},
+        h('p', { class: 'label' }, 'Email'),
+        h('p', { style: 'overflow-wrap: anywhere' }, state.user.email || ''),
+      ),
+      h('hr', { class: 'divider' }),
+      h('div', { class: 'row between' },
+        h('div', { class: 'grow' },
+          h('p', { class: 'label' }, 'Password'),
+          h('p', { class: 'small muted' }, 'Set a new password for signing in.'),
+        ),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: passwordDialog }, 'Change'),
+      ),
     ),
+    h('button', { class: 'btn secondary block', type: 'button', onclick: () => sb.auth.signOut() }, 'Sign out'),
   );
 }
 
@@ -1382,6 +1516,7 @@ const TABS = [
   ['goals', 'Goals', goalsScreen],
   ['year', 'Calendar', yearScreen],
   ['group', 'Group', groupScreen],
+  ['profile', 'Profile', profileScreen],
 ];
 
 function render() {
@@ -1417,7 +1552,7 @@ function setUser(user) {
   }
   if (next) loadEverything();
   else {
-    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), tab: 'today', loading: true });
+    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), avatars: new Map(), tab: 'today', loading: true });
     render();
   }
 }
