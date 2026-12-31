@@ -84,7 +84,7 @@ dialog{border:0;border-radius:24px;padding:0;width:min(420px,calc(100vw - 32px))
 <div class="fields">
 <div class="f name"><label for="fn-a">First name</label><input id="fn-a" name="first_name" type="text" autocomplete="given-name" maxlength="60" required placeholder="Alex"></div>
 <div class="f"><label for="em-a">Email</label><input id="em-a" name="email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com"></div>
-<div class="hp" aria-hidden="true"><label>Company<input name="company" type="text" tabindex="-1" autocomplete="off"></label></div>
+<div class="hp" aria-hidden="true"><label>Leave this empty<input name="hj_ref_2" type="text" tabindex="-1" autocomplete="new-password"></label></div>
 <button type="submit">Join the waiting list</button>
 </div>
 <p class="err" role="alert" hidden></p>
@@ -135,7 +135,7 @@ dialog{border:0;border-radius:24px;padding:0;width:min(420px,calc(100vw - 32px))
 <div class="fields">
 <div class="f name"><label for="fn-b">First name</label><input id="fn-b" name="first_name" type="text" autocomplete="given-name" maxlength="60" required placeholder="Alex"></div>
 <div class="f"><label for="em-b">Email</label><input id="em-b" name="email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com"></div>
-<div class="hp" aria-hidden="true"><label>Company<input name="company" type="text" tabindex="-1" autocomplete="off"></label></div>
+<div class="hp" aria-hidden="true"><label>Leave this empty<input name="hj_ref_2" type="text" tabindex="-1" autocomplete="new-password"></label></div>
 <button type="submit">Save my spot</button>
 </div>
 <p class="err" role="alert" hidden></p>
@@ -169,7 +169,7 @@ document.querySelectorAll("form.wl").forEach(form=>form.addEventListener("submit
   err.hidden=true;
   if(!name){err.textContent="Please enter your first name.";err.hidden=false;form.elements.first_name.focus();return;}
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){err.textContent="Please enter a valid email address.";err.hidden=false;form.elements.email.focus();return;}
-  if(d.get("company")){finish(name,email);return;}
+  if(d.get("hj_ref_2")){finish(name,email);return;}
   btn.disabled=true;const label=btn.textContent;btn.textContent="Saving…";
   try{
     const r=await fetch(URL_RPC,{method:"POST",headers:{"Content-Type":"application/json",apikey:KEY,Authorization:"Bearer "+KEY},body:JSON.stringify({p_first_name:name,p_email:email,p_source:"landing"})});
