@@ -489,3 +489,6 @@ dialog .actions .left { margin-right: auto; }
 .example ul { margin: 4px 0 12px; padding-left: 18px; font-size: 14px; line-height: 22px; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 20px; cursor: pointer; }
 .check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--brand-700); }
+
+/* The invite message shown before sharing a group invite. */
+.invite-text { max-height: 200px; overflow: auto; padding: 12px 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: var(--surface-100); font-size: 13px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }

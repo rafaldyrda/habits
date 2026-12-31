@@ -1571,17 +1571,60 @@ async function copyInviteCode() {
   }
 }
 
-async function copyInvite(group) {
+// The invite for one group: the same message as the app invite, with the group named in it.
+function groupInviteMessage(group) {
+  const lines = INVITE_MESSAGE.split('\n');
+  lines[lines.length - 1] = `It's invite-only. This link has my code and takes you to my group, "${group.name}":`;
+  return lines.join('\n');
+}
+
+// Choose how to send a group invite: share it, copy the whole message, or copy just the link.
+function groupInviteDialog(group) {
   const link = inviteLink(group);
-  try {
-    if (navigator.share) await navigator.share({ title: `Join ${group.name}`, text: `Join my habit group "${group.name}"`, url: link });
-    else {
-      await navigator.clipboard.writeText(link);
-      toast('Invite link copied.');
+  const message = groupInviteMessage(group);
+  const close = () => dialog.close();
+  const copy = async (text, done) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(done);
+      close();
+    } catch {
+      prompt('Copy this:', text);
     }
-  } catch (error) {
-    if (error && error.name !== 'AbortError') prompt('Copy this invite link:', link);
-  }
+  };
+  const share = async () => {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `Join ${group.name} on Habit journal`, text: message, url: link });
+        close();
+      } else {
+        await copy(`${message}\n${link}`, 'Invite copied. Paste it into an email or message.');
+      }
+    } catch (error) {
+      if (error && error.name !== 'AbortError') prompt('Copy this invite:', `${message}\n${link}`);
+    }
+  };
+  const dialog = h('dialog', {},
+    h('div', { class: 'stack-lg' },
+      h('div', {},
+        h('h2', { class: 'card-title' }, `Invite to ${group.name}`),
+        h('p', { class: 'small muted' }, 'New people sign up with your code, then get asked to join this group. People who already have an account are asked to join it too.'),
+      ),
+      h('div', { class: 'invite-text', 'aria-label': 'Invite message' }, `${message}\n${link}`),
+      h('div', { class: 'stack' },
+        h('button', { class: 'btn primary block', type: 'button', onclick: share }, 'Share invite'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn secondary grow', type: 'button', onclick: () => copy(`${message}\n${link}`, 'Invite copied. Paste it into an email or message.') }, 'Copy invite'),
+          h('button', { class: 'btn secondary grow', type: 'button', onclick: () => copy(link, 'Invite link copied.') }, 'Copy link'),
+        ),
+        h('p', { class: 'hint' }, '"Copy invite" copies the message above with your link. "Copy link" copies only the link.'),
+      ),
+      h('div', { class: 'actions' }, h('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Close')),
+    ),
+  );
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 function percent(value) {
@@ -1682,7 +1725,7 @@ function groupScreen() {
           h('h2', { class: 'card-title' }, group.name),
         ),
         group.owner_id === me && h('button', { class: 'btn ghost small', type: 'button', 'aria-label': `Rename ${group.name}`, onclick: () => groupNameDialog(group) }, 'Rename'),
-        h('button', { class: 'btn secondary small', type: 'button', onclick: () => copyInvite(group) }, 'Invite'),
+        h('button', { class: 'btn secondary small', type: 'button', 'aria-label': `Invite people to ${group.name}`, onclick: () => groupInviteDialog(group) }, 'Invite'),
       ),
       h('p', { class: 'small muted' }, 'Invite code: ', h('span', { class: 'code' }, group.invite_code)),
       streakBlock(state.streaks.get(group.id)),
