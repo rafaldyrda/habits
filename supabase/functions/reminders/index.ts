@@ -3,6 +3,7 @@
 //   GET                      -> the public key browsers need to subscribe
 //   POST {action:"test"}     -> a signed-in person sends a test notification to their own devices
 //   POST {action:"cheer"}    -> tells a group mate that the signed-in person cheered them on
+//   POST {action:"challenge"} -> tells a group that the signed-in person started a challenge
 //   POST {action:"run"}      -> the database schedule (every five minutes) sends what is due
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { newVapid, sendPush } from "./webpush.ts";
@@ -171,6 +172,41 @@ async function announceCheer(senderId, cheerId, vapid) {
   return { sent: result.sent };
 }
 
+// Tells the rest of the group about a new challenge. Announced once, and only by the person who started it.
+async function announceChallenge(senderId, challengeId, vapid) {
+  if (typeof challengeId !== "string" || !/^[0-9a-f-]{36}$/i.test(challengeId)) return { sent: 0 };
+  const { data: ch } = await admin.from("challenges").select("id, group_id, created_by, name, start_day, created_at, notified_at").eq("id", challengeId).maybeSingle();
+  if (!ch || ch.created_by !== senderId || ch.notified_at) return { sent: 0 };
+  if (Date.now() - new Date(ch.created_at).getTime() > 10 * 60 * 1000) return { sent: 0 };
+  const claimed = await admin.from("challenges").update({ notified_at: new Date().toISOString() }).eq("id", ch.id).is("notified_at", null).select("id");
+  if (claimed.error || !claimed.data.length) return { sent: 0 };
+  const [members, sender] = await Promise.all([
+    admin.from("group_members").select("user_id").eq("group_id", ch.group_id).neq("user_id", senderId),
+    admin.from("profiles").select("display_name").eq("id", senderId).maybeSingle(),
+  ]);
+  const ids = (members.data || []).map((row) => row.user_id);
+  if (!ids.length) return { sent: 0 };
+  const { data: settings } = await admin.from("reminder_settings").select("user_id, cheer_push, lang").in("user_id", ids);
+  const challengeName = ch.name.slice(0, 60);
+  const starts = new Date(`${ch.start_day}T12:00:00Z`);
+  let sent = 0;
+  for (const person of settings || []) {
+    if (person.cheer_push === false) continue;
+    const polish = person.lang === "pl";
+    const name = ((sender.data && sender.data.display_name) || (polish ? "Ktoś z grupy" : "Someone in your group")).slice(0, 40);
+    let when = ch.start_day;
+    try { when = starts.toLocaleDateString(polish ? "pl-PL" : "en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" }); } catch { /* keep the plain date */ }
+    const text = polish
+      ? { title: `${name} zaczyna wyzwanie`, body: `„${challengeName}”, start: ${when}. Dołączasz?` }
+      : { title: `${name} started a challenge`, body: `"${challengeName}" starts ${when}. Are you in?` };
+    try {
+      const result = await sendTo(person.user_id, { ...text, tag: "challenge", url: "./" }, vapid);
+      sent += result.sent;
+    } catch { /* one person's failure does not stop the rest */ }
+  }
+  return { sent };
+}
+
 async function runDue(vapid) {
   const { data: due, error } = await admin.rpc("reminder_due");
   if (error) throw error;
@@ -211,6 +247,7 @@ Deno.serve(async (req) => {
     if (error || !data || !data.user) return json({ error: "You need to sign in first." }, 401);
 
     if (body.action === "cheer") return json(await announceCheer(data.user.id, body.id, vapid));
+    if (body.action === "challenge") return json(await announceChallenge(data.user.id, body.id, vapid));
 
     if (body.action === "test") {
       const text = body.lang === "pl"

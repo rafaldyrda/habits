@@ -76,3 +76,10 @@ People can switch on one daily notification on Profile. It is sent only when hab
 - A pause is a row in `habit_pauses` (start day, optional end day). Paused days are passed over everywhere a skipped day is: streaks, calendars, group percentages, the group streak and reminders.
 - A cheer is a row in `cheers`, at most one per person, per group, per day, made through the `send_cheer` database function. The `reminders` service sends the notification.
 - Both come from `supabase/migrations/0018_pauses_and_cheers.sql`.
+
+## Group challenges
+
+- A challenge is one shared habit that a group does for 7, 14, 21, 30 or 66 days. Anyone in the group can start one.
+- Joining adds the habit to the person's own list. Only people who joined see each other's daily ticks for that habit.
+- The tables (`challenges`, `challenge_members`) are closed. Everything goes through database functions: `start_challenge`, `join_challenge`, `leave_challenge`, `close_challenge` and `challenge_board`.
+- Added by `supabase/migrations/0019_challenges.sql`. The `reminders` service sends the "new challenge" notification.

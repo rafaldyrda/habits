@@ -513,3 +513,25 @@ dialog .actions .left { margin-right: auto; }
 .paused-row .strong { display: block; color: var(--ink-muted); }
 .paused-row .hint { display: block; margin: 0; }
 .cheered { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+
+/* Group challenges */
+.challenge { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-100); }
+.challenge.invite { border: 2px solid var(--brand-500); background: var(--surface-0); }
+.challenge.slim { flex-direction: row; align-items: center; gap: 12px; }
+.challenge .strong, .challenge .hint { display: block; margin: 0; }
+.challenge-kicker { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--brand-700); }
+.challenge-habit { padding: 12px; border-radius: var(--radius-md); background: var(--surface-100); }
+.challenge-bar { height: 8px; border-radius: var(--radius-full); background: var(--brand-100); overflow: hidden; }
+.challenge-bar span { display: block; height: 100%; border-radius: var(--radius-full); background: var(--brand-500); }
+.challenge-member { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.challenge .tick { flex: none; width: 26px; height: 26px; border-radius: 7px; border: 2px solid var(--border-strong); background: var(--surface-0); display: grid; place-items: center; box-sizing: border-box; }
+.challenge .tick.on { background: var(--brand-500); border-color: var(--brand-500); }
+.challenge .dots { display: flex; gap: 4px; }
+.challenge .dots span { width: 14px; height: 14px; border-radius: 4px; background: var(--missed); }
+.challenge .dots .d { background: var(--brand-500); }
+.challenge .dots .t { background: var(--slate-100); }
+.badge.dark { background: var(--ink); color: #fff; }
+.challenge .label { white-space: nowrap; margin: 0; }
+.challenge .btn { white-space: nowrap; flex: none; }
+.challenge .btn.grow { flex: 1; }
+.challenge-member .row.between { flex-wrap: wrap; gap: 8px; }

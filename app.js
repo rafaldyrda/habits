@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312241';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312241';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312332';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312332';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202612312241';
+} from './logic.js?v=202612312332';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -34,6 +34,7 @@ const state = {
   skips: new Map(), // habit id -> Set of 'YYYY-MM-DD' that are skipped
   pauses: [], // { id, habit_id, start_day, end_day }
   paused: new Map(), // habit id -> Set of 'YYYY-MM-DD' covered by a pause
+  challenges: [], // the challenges of this person's groups, from challenge_board
   cheers: [], // recent cheers sent or received: { id, group_id, from_user, to_user, day, created_at }
   amounts: new Map(), // habit id -> Map of 'YYYY-MM-DD' -> amount logged (count habits)
   notes: new Map(), // 'YYYY-MM-DD' -> text
@@ -88,6 +89,7 @@ const ICONS = {
   next: '<path d="M9 18l6-6-6-6"/>',
   more: '<circle cx="5" cy="12" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="19" cy="12" r="1.25"/>',
   share: '<path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
   moreV: '<circle cx="12" cy="5" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="12" cy="19" r="1.25"/>',
   skip: '<path d="M6 12h12"/>',
   minus: '<path d="M5 12h14"/>',
@@ -251,13 +253,14 @@ async function loadOwn() {
 }
 
 async function loadGroup() {
-  const [groups, members, profiles, progress, streaks, cheers] = await Promise.all([
+  const [groups, members, profiles, progress, streaks, cheers, board] = await Promise.all([
     sb.from('groups').select('id, name, invite_code, owner_id').order('created_at'),
     sb.from('group_members').select('group_id, user_id'),
     sb.from('profiles').select('id, display_name, avatar_path'),
     sb.rpc('group_progress', { today: ymd(today()) }),
     sb.rpc('group_streaks', { today: ymd(today()) }),
     sb.from('cheers').select('id, group_id, from_user, to_user, day, created_at').gte('day', ymd(addDays(today(), -1))),
+    sb.rpc('challenge_board', { p_today: ymd(today()) }),
   ]);
   for (const result of [groups, members, profiles, progress, streaks]) if (result.error) throw result.error;
 
@@ -266,6 +269,7 @@ async function loadGroup() {
   state.profiles = new Map(profiles.data.map((p) => [p.id, p.display_name]));
   state.progress = new Map(progress.data.map((row) => [row.user_id, row]));
   state.streaks = new Map(streaks.data.map((row) => [row.group_id, row]));
+  state.challenges = board.error || !Array.isArray(board.data) ? [] : board.data; // the same goes for challenges
   state.cheers = cheers.error ? [] : cheers.data || []; // cheers are a nicety: a problem here never hides the group
   await loadAvatars(profiles.data);
 }
@@ -534,6 +538,250 @@ async function offerPendingGroup() {
   }
 }
 
+// ---------- Group challenges ----------
+
+const FINISH_SHARE = 0.8; // a challenge is finished with at least this share of its days done
+const CHALLENGE_IDEAS = [
+  [t('30 days of reading'), t('Read 10 pages')],
+  [t('Daily walk'), t('Walk 20 minutes')],
+  [t('Early to bed'), t('In bed by 10:30 pm')],
+  [t('Morning stretch'), t('Stretch 5 minutes')],
+  [t('No sugar'), t('No sweets or sugary drinks')],
+];
+
+// The running or upcoming challenge a habit belongs to, if the person is still in it.
+function challengeOfHabit(habitId) {
+  return state.challenges.find((item) => item.me && !item.me.has_left && item.me.habit_id === habitId && item.status !== 'ended');
+}
+
+function finishLine(challenge) {
+  return Math.ceil(challenge.total_days * FINISH_SHARE);
+}
+
+// Challenge days that have come round so far, today included.
+function challengeDaysSoFar(challenge) {
+  const now = today();
+  const last = parseYmd(challenge.end_day) < now ? parseYmd(challenge.end_day) : now;
+  let count = 0;
+  for (let day = parseYmd(challenge.start_day); day <= last; day = addDays(day, 1)) if (challenge.days.includes(day.getDay())) count++;
+  return count;
+}
+
+function challengeDate(key) {
+  return parseYmd(key).toLocaleDateString(LOCALE, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function challengeDaysLabel(challenge) {
+  if (challenge.days.length === 7) return t('every day');
+  if (challenge.days.length === 5 && !challenge.days.includes(0) && !challenge.days.includes(6)) return t('weekdays');
+  return challenge.days.slice().sort().map((day) => DAY_NAMES[day].slice(0, 3)).join(', ');
+}
+
+function dismissedChallenges() {
+  try { return JSON.parse(storageGet('challengesDismissed') || '[]'); } catch { return []; }
+}
+
+function startChallengeDialog(group) {
+  const now = today();
+  const nextMonday = addDays(mondayOf(now), 7);
+  const name = h('input', { class: 'input', name: 'name', required: true, maxlength: 60, placeholder: t('30 days of reading') });
+  const habit = h('input', { class: 'input', name: 'habit', required: true, maxlength: 120, placeholder: t('Read 10 pages') });
+  openDialog(
+    t('Start a challenge'),
+    () => h('div', { class: 'stack' },
+      h('div', { class: 'chips' }, CHALLENGE_IDEAS.map(([ideaName, ideaHabit]) => h('button', {
+        class: 'chip', type: 'button', onclick: () => { name.value = ideaName; habit.value = ideaHabit; },
+      }, ideaName))),
+      field(t('Challenge name'), name),
+      field(t('The one habit everyone does'), habit, t('Keep it small enough for a busy day.')),
+      field(t('How long'), h('select', { class: 'input', name: 'length' },
+        [7, 14, 21, 30, 66].map((days) => h('option', { value: String(days), selected: days === 30 }, `${days} ${tn(days, 'day')}`)))),
+      field(t('Starts'), h('input', { class: 'input', type: 'date', name: 'start', required: true, min: ymd(now), max: ymd(addDays(now, 60)), value: ymd(nextMonday) })),
+      field(t('Which days'), h('select', { class: 'input', name: 'days' },
+        h('option', { value: 'all' }, t('Every day')),
+        h('option', { value: 'weekdays' }, t('Monday to Friday')))),
+      h('p', { class: 'hint' }, t('Everyone in "{0}" is told about it and can choose to join. People who join see each other\'s daily tick for this one habit. Nothing else is shared.', group.name)),
+    ),
+    async (data) => {
+      const result = await sb.rpc('start_challenge', {
+        p_group: group.id,
+        p_name: data.get('name'),
+        p_habit: data.get('habit'),
+        p_days: data.get('days') === 'weekdays' ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6],
+        p_length: Number(data.get('length')),
+        p_start: data.get('start'),
+        p_today: ymd(today()),
+      });
+      if (!result.error) {
+        toast(t('Challenge started. Your group has been told.'));
+        // Let the group's phones know. Nothing depends on the answer.
+        try { sb.functions.invoke('reminders', { body: { action: 'challenge', id: result.data } }).catch(() => {}); } catch { /* optional */ }
+      }
+      return result;
+    },
+    [],
+    { submitLabel: t('Start challenge') },
+  );
+}
+
+// The cards for one group's challenges, in the order they start.
+function challengeBlocks(group) {
+  const list = state.challenges.filter((item) => item.group_id === group.id);
+  return list.map((item) => challengeCard(group, item)).filter(Boolean);
+}
+
+function challengeCard(group, challenge) {
+  const me = state.user.id;
+  const mine = challenge.me && !challenge.me.has_left;
+  const ended = challenge.status === 'ended';
+  const upcoming = challenge.status === 'upcoming';
+  const nameOf = (id) => (id === me ? t('{0} (you)', state.profile ? state.profile.display_name : t('You')) : state.profiles.get(id) || t('Member'));
+  const others = challenge.members.filter((member) => member.user_id !== me).map((member) => state.profiles.get(member.user_id) || t('Member'));
+  const whoIsIn = others.length ? t('In so far: {0}', nameList(others)) : t('No one else has joined yet.');
+  const join = async (event) => {
+    event.target.disabled = true;
+    if (await run(() => sb.rpc('join_challenge', { p_challenge: challenge.id, p_today: ymd(today()) }), t('You are in. The habit is on your Today list.'))) refresh();
+    else event.target.disabled = false;
+  };
+  const kicker = (text) => h('p', { class: 'label green challenge-kicker' }, icon('flag', 13, 2.4), h('span', {}, text));
+
+  if (ended) {
+    if (!mine || challenge.me.closed) return null;
+    return challengeFinish(challenge, nameOf, kicker);
+  }
+
+  if (!mine) {
+    const hidden = !challenge.joinable || dismissedChallenges().includes(challenge.id) || (challenge.me && challenge.me.has_left);
+    if (hidden) {
+      return h('div', { class: 'challenge slim' },
+        h('span', { class: 'grow' },
+          h('span', { class: 'strong' }, challenge.name),
+          h('span', { class: 'hint' }, upcoming ? t('Starts {0}', challengeDate(challenge.start_day)) : t('Day {0} of {1}', challenge.day_number, challenge.length_days)),
+        ),
+        challenge.joinable && h('button', { class: 'btn secondary small', type: 'button', 'aria-label': t('Join {0}', challenge.name), onclick: join }, t('Join')),
+      );
+    }
+    return h('div', { class: 'challenge invite' },
+      kicker(t('New challenge')),
+      h('h3', { class: 'card-title' }, challenge.name),
+      h('p', { class: 'small muted' }, t('Started by {0}', nameOf(challenge.created_by)), ' · ', upcoming ? t('begins {0}', challengeDate(challenge.start_day)) : t('began {0}', challengeDate(challenge.start_day))),
+      h('div', { class: 'challenge-habit' },
+        h('span', { class: 'strong' }, challenge.habit_title),
+        h('span', { class: 'hint' }, t('{0}, for {1} days', challengeDaysLabel(challenge), challenge.length_days)),
+      ),
+      h('p', { class: 'small muted' }, whoIsIn),
+      h('p', { class: 'hint' }, t('If you join, the habit is added to your Today list. The others in the challenge see whether you ticked it each day. Your other habits stay private.')),
+      h('div', { class: 'row', style: 'gap: 8px' },
+        h('button', { class: 'btn primary grow', type: 'button', onclick: join }, t('Join challenge')),
+        h('button', {
+          class: 'btn secondary', type: 'button',
+          onclick: () => { storageSet('challengesDismissed', JSON.stringify([...dismissedChallenges(), challenge.id].slice(-50))); render(); },
+        }, t('Not this time')),
+      ),
+    );
+  }
+
+  const soFar = challengeDaysSoFar(challenge);
+  const doneToday = challenge.members.filter((member) => member.today_done).length;
+  const ordered = [...challenge.members].sort((x, y) => (x.user_id === me ? -1 : y.user_id === me ? 1 : 0));
+  return h('div', { class: 'challenge' },
+    kicker(upcoming ? t('Challenge · starts {0}', challengeDate(challenge.start_day)) : t('Challenge · day {0} of {1}', challenge.day_number, challenge.length_days)),
+    h('h3', { class: 'card-title' }, challenge.name),
+    h('p', { class: 'small muted' }, `${challenge.habit_title} · ${challengeDaysLabel(challenge)}`),
+    !upcoming && h('div', { class: 'challenge-bar', role: 'img', 'aria-label': t('Day {0} of {1}', challenge.day_number, challenge.length_days) },
+      h('span', { style: `width: ${Math.round((challenge.day_number / challenge.length_days) * 100)}%` })),
+    !upcoming && h('div', { class: 'row between small' },
+      h('b', {}, t('{0} of {1} done today', doneToday, challenge.members.length)),
+      h('span', { class: 'muted' }, `${challenge.length_days - challenge.day_number} ${tn(challenge.length_days - challenge.day_number, 'day')} ${t('to go')}`),
+    ),
+    upcoming && h('p', { class: 'small muted' }, whoIsIn),
+    !upcoming && h('p', { class: 'hint' }, t('The squares show each person\'s last 7 challenge days.')),
+    !upcoming && ordered.map((member) => {
+      const name = nameOf(member.user_id);
+      const isMe = member.user_id === me;
+      const cheered = state.cheers.some((cheer) => cheer.group_id === group.id && cheer.from_user === me && cheer.to_user === member.user_id && cheer.day === ymd(today()));
+      return h('div', { class: 'challenge-member' },
+        h('div', { class: 'row', style: 'gap: 10px' },
+          avatar(member.user_id, name, 32),
+          h('span', { class: 'grow' },
+            h('span', { class: 'strong' }, name),
+            h('span', { class: 'hint' }, t('{0} of {1} days', member.days_done, soFar), !member.today_done && !isMe ? ` · ${t('not yet today')}` : ''),
+          ),
+          h('span', { class: `tick${member.today_done ? ' on' : ''}`, role: 'img', 'aria-label': member.today_done ? t('Done today') : t('Not done yet today') }, member.today_done && icon('check', 14, 3)),
+        ),
+        h('div', { class: 'row between' },
+          h('span', { class: 'row', style: 'gap: 8px' },
+            h('span', { class: 'dots', role: 'img', 'aria-label': t('{0} of the last {1} days done', (member.last7 || []).filter((state7) => state7 === 'd').length, (member.last7 || []).length) },
+              (member.last7 || []).map((state7) => h('span', { class: state7 === 'd' ? 'd' : state7 === 't' ? 't' : 'm' }))),
+          ),
+          !isMe && h('button', {
+            class: 'btn secondary small', type: 'button', disabled: cheered,
+            'aria-label': cheered ? t('You cheered {0} on today', name) : t('Cheer {0} on', name),
+            onclick: (event) => { event.target.disabled = true; sendCheer(group, member.user_id, name); },
+          }, cheered ? t('👏 Cheered today') : t('👏 Cheer on')),
+        ),
+      );
+    }),
+    h('div', { class: 'row between small' },
+      h('span', { class: 'muted' }, t('Finish line: {0} of {1} days', finishLine(challenge), challenge.total_days)),
+      h('button', {
+        class: 'btn ghost small', type: 'button',
+        onclick: async () => {
+          if (!confirm(t('Leave "{0}"? The habit stays on your list as a private habit of your own.', challenge.name))) return;
+          if (await run(() => sb.rpc('leave_challenge', { p_challenge: challenge.id }), t('You left the challenge.'))) refresh();
+        },
+      }, t('Leave challenge')),
+    ),
+  );
+}
+
+// The result card each participant sees once, after the last day.
+function challengeFinish(challenge, nameOf, kicker) {
+  const me = state.user.id;
+  const line = finishLine(challenge);
+  const members = [...challenge.members].sort((x, y) => y.days_done - x.days_done);
+  const finished = members.filter((member) => member.days_done >= line).length;
+  const totalDone = members.reduce((sum, member) => sum + member.days_done, 0);
+  const share = members.length ? Math.round((totalDone / (members.length * challenge.total_days)) * 100) : 0;
+  const myHabit = state.habits.find((habit) => habit.id === challenge.me.habit_id);
+  const myDays = (members.find((member) => member.user_id === me) || { days_done: 0 }).days_done;
+  const close = async (archive) => {
+    if (archive && myHabit) {
+      const archived = await sb.from('habits').update({ archived_at: new Date().toISOString() }).eq('id', myHabit.id);
+      if (archived.error) { toast(t('We couldn\'t save that. {0}', friendly(archived.error))); return; }
+    }
+    if (await run(() => sb.rpc('close_challenge', { p_challenge: challenge.id }), archive ? t('Habit archived.') : t('The habit stays on your list.'))) refresh();
+  };
+  const stat = (value, label) => h('div', { class: 'stat' }, h('b', {}, value), h('span', {}, label));
+  return h('div', { class: 'challenge' },
+    kicker(t('Challenge complete')),
+    h('h3', { class: 'card-title' }, challenge.name),
+    h('div', { class: 'statrow' }, stat(t('{0} of {1}', finished, members.length), t('finished')), stat(`${share}%`, t('of days done')), stat(String(totalDone), t('days in total'))),
+    members.map((member) => {
+      const name = nameOf(member.user_id);
+      const made = member.days_done >= line;
+      return h('div', { class: 'challenge-member' },
+        h('div', { class: 'row', style: 'gap: 10px' },
+          avatar(member.user_id, name, 32),
+          h('span', { class: 'grow' },
+            h('span', { class: 'strong' }, name),
+            h('span', { class: 'hint' }, t('{0} of {1} days', member.days_done, challenge.total_days)),
+          ),
+          h('span', { class: `badge ${made ? 'dark' : 'neutral'}` }, made ? t('Finished') : `${member.days_done} ${tn(member.days_done, 'day')}`),
+        ),
+      );
+    }),
+    h('div', { class: 'stack' },
+      h('p', { class: 'strong' }, myHabit ? t('What happens to "{0}"?', challenge.habit_title) : t('The challenge is over.')),
+      myHabit && h('p', { class: 'hint' }, t('You did it on {0} of {1} days. It can stay as one of your own habits.', myDays, challenge.total_days)),
+      h('div', { class: 'row', style: 'gap: 8px' },
+        h('button', { class: 'btn primary grow', type: 'button', onclick: () => close(false) }, myHabit ? t('Keep the habit') : t('Done')),
+        myHabit && h('button', { class: 'btn secondary', type: 'button', onclick: () => close(true) }, t('Archive it')),
+      ),
+    ),
+  );
+}
+
 // ---------- Pausing habits ----------
 
 const PAUSE_LENGTHS = [[3, t('3 days')], [7, t('1 week')], [14, t('2 weeks')], [30, t('1 month')]];
@@ -757,11 +1005,11 @@ function reminderCard() {
         type: 'checkbox', checked: settings.cheer_push !== false,
         onchange: async (event) => {
           const wanted = event.target.checked;
-          if (await run(() => saveReminder({ cheer_push: wanted }), wanted ? t('You will hear about cheers.') : t('Cheer notifications are off.'))) state.reminder = { ...state.reminder, cheer_push: wanted };
+          if (await run(() => saveReminder({ cheer_push: wanted }), wanted ? t('Group notifications are on.') : t('Group notifications are off.'))) state.reminder = { ...state.reminder, cheer_push: wanted };
           else event.target.checked = !wanted;
         },
       }),
-      h('span', {}, h('span', { class: 'strong' }, t('Tell me when someone cheers me on')), h('span', { class: 'hint' }, t('A notification when a group member sends you a cheer.'))),
+      h('span', {}, h('span', { class: 'strong' }, t('Tell me what happens in my groups')), h('span', { class: 'hint' }, t('A notification when someone cheers you on or starts a challenge.'))),
     ),
     on && h('button', {
       class: 'btn secondary', type: 'button', style: 'align-self: flex-start',
@@ -1484,7 +1732,8 @@ function todayScreen() {
     onchange: (event) => saveNote(key, event.target.value),
   });
 
-  const building = shown.filter((habit) => habit.kind !== 'quit' && !isWeekly(habit));
+  const inChallenge = shown.filter((habit) => challengeOfHabit(habit.id));
+  const building = shown.filter((habit) => habit.kind !== 'quit' && !isWeekly(habit) && !inChallenge.includes(habit));
   const anyDay = shown.filter((habit) => habit.kind !== 'quit' && isWeekly(habit));
   const quitting = shown.filter((habit) => habit.kind === 'quit');
   const habitRow = (habit) => {
@@ -1505,6 +1754,12 @@ function todayScreen() {
     if (weekly) details.push(t('{0} of {1} this week', week.done, week.planned));
     if (isQuit) details.push(habit.replacement ? t('Instead: {0}', habit.replacement) : t('Tap to confirm you stayed clear'));
     else if (habit.cue) details.push(habit.cue);
+    const challenge = challengeOfHabit(habit.id);
+    if (challenge && isToday) {
+      details.push(t('Day {0} of {1}', challenge.day_number, challenge.length_days));
+      const doneToday = challenge.members.filter((member) => member.today_done && member.user_id !== state.user.id).map((member) => state.profiles.get(member.user_id) || t('Member'));
+      if (doneToday.length) details.push(t('Done today: {0}', nameList(doneToday)));
+    }
     return h('div', { class: 'habit-row' },
       h('button', {
         class: `habit${skipped ? ' skipped' : ''}${metThisWeek ? ' met' : ''}`, type: 'button', 'aria-pressed': String(done),
@@ -1516,6 +1771,7 @@ function todayScreen() {
           h('span', { class: 'name' }, habit.title),
           details.length > 0 && h('span', { class: 'cue' }, details.join(' · ')),
           goal && h('span', { class: 'goal-tag' }, icon('goals', 13, 2), h('span', {}, goal.title)),
+          challenge && h('span', { class: 'goal-tag' }, icon('flag', 13, 2), h('span', {}, challenge.name)),
         ),
         skipped && h('span', { class: 'badge neutral' }, t('Skipped')),
         metThisWeek && h('span', { class: 'badge neutral' }, t('Week done')),
@@ -1553,7 +1809,11 @@ function todayScreen() {
       ),
       h('button', { class: 'btn primary', type: 'button', onclick: () => reviewDialog(reviewWeek(now)) }, t('Start the review')),
     ),
-    h('section', { class: 'stack' },
+    inChallenge.length > 0 && h('section', { class: 'stack' },
+      h('h2', { class: 'label' }, t('Group challenge')),
+      inChallenge.map(habitRow),
+    ),
+    (building.length > 0 || !inChallenge.length) && h('section', { class: 'stack' },
       h('h2', { class: 'label' }, t('Habits')),
       !state.habits.length && emptyState(t('No habits yet. Start with one goal and one small habit.'), t('Set up a goal'), () => { state.tab = 'goals'; render(); }),
       state.habits.length > 0 && !building.length && h('p', { class: 'muted' }, pausedNow.length && pausedNow.length === state.habits.length ? t('All your habits are paused.') : isToday ? t('Nothing is scheduled for today.') : t('Nothing was scheduled for this day.')),
@@ -2200,6 +2460,8 @@ function groupScreen() {
       ),
       h('p', { class: 'small muted' }, t('Invite code: '), h('span', { class: 'code' }, group.invite_code)),
       streakBlock(state.streaks.get(group.id)),
+      challengeBlocks(group),
+      h('button', { class: 'btn secondary block', type: 'button', onclick: () => startChallengeDialog(group) }, t('Start a challenge')),
       h('hr', { class: 'divider' }),
       progressRow(me, t('{0} (you)', state.profile ? state.profile.display_name : t('You')), state.progress.get(me), ''),
       (() => {
@@ -2595,7 +2857,7 @@ function setUser(user) {
   }
   if (next) loadEverything();
   else {
-    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), pauses: [], paused: new Map(), cheers: [], reminder: null, pushHere: false, amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), avatars: new Map(), referrals: [], tab: 'today', loading: true, loadError: null, groupError: false });
+    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), pauses: [], paused: new Map(), cheers: [], challenges: [], reminder: null, pushHere: false, amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), avatars: new Map(), referrals: [], tab: 'today', loading: true, loadError: null, groupError: false });
     storageSet('pendingJoin', null); // an unanswered group invite does not carry over to the next person on this device
     render();
   }
