@@ -15,6 +15,7 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Monday first
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const HABIT_SOFT_LIMIT = 4;
+const AREAS = ['Health', 'Mind', 'Money', 'Work', 'Relationships', 'Home', 'Learning', 'Fun'];
 
 const state = {
   user: null,
@@ -443,11 +444,32 @@ function habitMenu(habit, day) {
   dialog.showModal();
 }
 
+// Areas a person has typed themselves, on top of the built-in list.
+function customAreas() {
+  const own = state.goals.map((goal) => goal.category).filter((area) => area && !AREAS.includes(area));
+  return [...new Set(own)].sort((x, y) => x.localeCompare(y));
+}
+
 function goalDialog(goal) {
+  const current = goal && goal.category ? goal.category : '';
+  const newArea = h('input', { class: 'input', name: 'categoryNew', maxlength: 30, placeholder: 'Name your area', 'aria-label': 'New area name' });
+  newArea.hidden = true;
+  const areaSelect = h('select', {
+    class: 'input', name: 'category',
+    onchange: (event) => {
+      newArea.hidden = event.target.value !== '__new';
+      if (!newArea.hidden) newArea.focus();
+    },
+  },
+    h('option', { value: '' }, 'No area'),
+    [...AREAS, ...customAreas()].map((area) => h('option', { value: area, selected: area === current }, area)),
+    h('option', { value: '__new' }, 'Add your own…'),
+  );
   openDialog(goal ? 'Edit goal' : 'Add a goal', () => [
     !goal && h('p', { class: 'muted' }, 'A goal is where you want to be by the end of the year. You do not check off a goal itself. You add small habits to it, and checking those off each day is what moves you toward it.'),
     field('Goal', h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: goal ? goal.title : '', placeholder: 'Run a half marathon' })),
-    field('Area (optional)', h('input', { class: 'input', name: 'category', maxlength: 30, value: goal && goal.category ? goal.category : '', placeholder: 'Health' })),
+    field('Area (optional)', areaSelect, 'Goals are grouped by area on the Goals screen. Pick one, or choose "Add your own" to type a new one.'),
+    newArea,
     h('div', { class: 'row' },
       h('div', { class: 'grow' }, field('Target number (optional)', h('input', { class: 'input', name: 'target', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: goal && goal.target_value != null ? goal.target_value : '', placeholder: '21' }))),
       h('div', { class: 'grow' }, field('Unit', h('input', { class: 'input', name: 'unit', maxlength: 20, value: goal && goal.unit ? goal.unit : '', placeholder: 'km' }))),
@@ -461,9 +483,12 @@ function goalDialog(goal) {
   ], (data) => {
     const target = parseFloat(data.get('target'));
     const current = parseFloat(data.get('current'));
+    const picked = data.get('category');
+    const typed = (data.get('categoryNew') || '').trim();
+    if (picked === '__new' && !typed) throw new Error('Type a name for your area, or pick one from the list.');
     const row = {
       title: data.get('title').trim(),
-      category: data.get('category').trim() || null,
+      category: (picked === '__new' ? typed : picked) || null,
       target_value: target > 0 ? target : null,
       unit: data.get('unit').trim() || null,
     };
@@ -773,6 +798,36 @@ function goalsScreen() {
   const loose = state.habits.filter((habit) => !goalIds.has(habit.goal_id));
   const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+  // Goals are grouped by area: the built-in areas first, then the person's own, then goals with none.
+  const showAreas = state.goals.some((goal) => goal.category);
+  const names = [...AREAS, ...customAreas()].filter((area) => state.goals.some((goal) => goal.category === area));
+  const areaGroups = names.map((name) => ({ name, goals: state.goals.filter((goal) => goal.category === name) }));
+  const unsorted = state.goals.filter((goal) => !goal.category);
+  if (unsorted.length) areaGroups.push({ name: 'No area', goals: unsorted });
+
+  const goalCard = (goal) => {
+    const habits = state.habits.filter((habit) => habit.goal_id === goal.id);
+    const hasTarget = goal.target_value != null;
+    const percent = hasTarget ? Math.min(100, Math.round((goal.current_value / goal.target_value) * 100)) : 0;
+    const unit = goal.unit ? ` ${goal.unit}` : '';
+    return h('section', { class: 'card' },
+      h('h3', { class: 'card-title' }, goal.title),
+      hasTarget && h('div', { class: 'progress' },
+        h('div', { class: 'bar', role: 'img', 'aria-label': `${percent}% of the way` }, h('i', { style: `width: ${percent}%` })),
+        h('span', { class: 'small strong' }, `${Number(goal.current_value)} of ${Number(goal.target_value)}${unit}`),
+      ),
+      h('hr', { class: 'divider' }),
+      h('div', {},
+        habits.map(habitLine),
+        !habits.length && h('p', { class: 'small muted' }, 'No habits linked to this goal yet.'),
+      ),
+      h('div', { class: 'row between' },
+        h('button', { class: 'btn ghost small', type: 'button', onclick: () => habitDialog(null, goal.id) }, icon('plus', 18), 'Add habit'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: () => goalDialog(goal) }, hasTarget ? 'Update goal' : 'Edit goal'),
+      ),
+    );
+  };
+
   return h('main', { class: 'screen' },
     h('div', {},
       h('p', { class: 'label' }, `${count(state.goals.length, 'goal')} · ${count(state.habits.length, 'habit')}`),
@@ -780,31 +835,11 @@ function goalsScreen() {
     ),
     !state.goals.length && !state.habits.length && emptyState('Pick one goal for the year, then add a small habit that moves it forward.'),
     h('div', { class: 'stack-lg' },
-      state.goals.map((goal) => {
-        const habits = state.habits.filter((habit) => habit.goal_id === goal.id);
-        const hasTarget = goal.target_value != null;
-        const percent = hasTarget ? Math.min(100, Math.round((goal.current_value / goal.target_value) * 100)) : 0;
-        const unit = goal.unit ? ` ${goal.unit}` : '';
-        return h('section', { class: 'card' },
-          h('div', {},
-            goal.category && h('p', { class: 'label green' }, goal.category),
-            h('h2', { class: 'card-title' }, goal.title),
-          ),
-          hasTarget && h('div', { class: 'progress' },
-            h('div', { class: 'bar', role: 'img', 'aria-label': `${percent}% of the way` }, h('i', { style: `width: ${percent}%` })),
-            h('span', { class: 'small strong' }, `${Number(goal.current_value)} of ${Number(goal.target_value)}${unit}`),
-          ),
-          h('hr', { class: 'divider' }),
-          h('div', {},
-            habits.map(habitLine),
-            !habits.length && h('p', { class: 'small muted' }, 'No habits linked to this goal yet.'),
-          ),
-          h('div', { class: 'row between' },
-            h('button', { class: 'btn ghost small', type: 'button', onclick: () => habitDialog(null, goal.id) }, icon('plus', 18), 'Add habit'),
-            h('button', { class: 'btn ghost small', type: 'button', onclick: () => goalDialog(goal) }, hasTarget ? 'Update goal' : 'Edit goal'),
-          ),
-        );
-      }),
+      areaGroups.map((group) => [
+        showAreas && h('h2', { class: 'area-head' }, group.name),
+        group.goals.map(goalCard),
+      ]),
+      loose.length > 0 && showAreas && h('h2', { class: 'area-head' }, 'Not linked to a goal'),
       loose.length > 0 && h('section', { class: 'card' },
         h('h2', { class: 'card-title' }, 'Other habits'),
         h('div', {}, loose.map(habitLine)),

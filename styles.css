@@ -79,6 +79,8 @@ a { color: var(--brand-700); }
 }
 .label.green { color: var(--brand-700); }
 .title { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.015em; }
+.area-head { margin-top: 8px; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--brand-700); }
+.area-head:first-child { margin-top: 0; }
 .card-title { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .heading-sm { font-size: 14px; line-height: 20px; font-weight: 600; }
 .small { font-size: 13px; line-height: 18px; }
