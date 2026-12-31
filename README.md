@@ -7,13 +7,13 @@ A small personal tracking app in the spirit of a bullet journal: set goals for t
 - **Today**: the day's habits as a one-tap checklist, a "missed" warning so you never miss twice, a week strip, and a one-line note.
 - **Goals**: yearly goals with an optional number target, and the habits that feed each one.
 - **Year**: one square per day for each habit, with completion rate and best streak.
-- **Group**: create a group or join one by invite link. Members see only the habits you mark as shared: the name, check-marks and streak. Goals and notes are never shared.
+- **Group**: create a group or join one by invite link. Once you switch sharing on, members see three percentages for you: today, this week and this month. They never see your habits, goals or notes.
 
 ## How it is built
 
 - Plain HTML, CSS and JavaScript. There is no build step: the files in this folder are the app.
 - [Supabase](https://supabase.com) handles sign-in and stores the data (project `habit-journal`).
-- Every table uses row-level security, so each person can only read and change their own data, plus the shared habits of people in their groups. The rules are in `supabase/migrations/0001_initial_schema.sql`.
+- Every table uses row-level security, so each person can only read and change their own data. Group members get completion percentages through one database function and nothing else. The rules are in `supabase/migrations/`.
 - `config.js` holds the Supabase address and publishable key. That key is designed to be public; the security rules above are what protect the data.
 
 | File | Purpose |

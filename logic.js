@@ -81,23 +81,6 @@ export function weekProgress(habit, done, today) {
   return { done: count, planned };
 }
 
-// One entry per day of this week for a habit: 'done', 'missed', 'today', 'ahead' or 'off'.
-export function weekDots(habit, done, today) {
-  const monday = mondayOf(today);
-  const start = habitStart(habit);
-  const out = [];
-  for (let i = 0; i < 7; i++) {
-    const day = addDays(monday, i);
-    const key = ymd(day);
-    if (done.has(key)) out.push('done');
-    else if (!isScheduled(habit, day) || day < start) out.push('off');
-    else if (day.getTime() === today.getTime()) out.push('today');
-    else if (day < today) out.push('missed');
-    else out.push('ahead');
-  }
-  return out;
-}
-
 // Completion rate, best streak and current streak from `from` (or the habit's
 // first day, whichever is later) up to today. Today only counts once it is done,
 // so an unchecked habit this morning does not break a streak.

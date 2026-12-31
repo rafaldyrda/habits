@@ -2,7 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
-  isScheduled, missedRun, weekProgress, weekDots, streakStats, yearCells,
+  isScheduled, missedRun, weekProgress, streakStats, yearCells,
 } from './logic.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -27,9 +27,8 @@ const state = {
   yearHabit: null,
   groups: [],
   members: [], // { group_id, user_id }
-  profiles: new Map(), // user id -> display name
-  otherHabits: [],
-  otherCheckins: new Map(),
+  profiles: new Map(), // user id -> nickname
+  progress: new Map(), // user id -> { day_pct, week_pct, month_pct }
   authMode: 'signin',
   authMessage: null,
   booting: true,
@@ -135,7 +134,7 @@ async function loadOwn() {
   const from = ymd(lookback < jan1 ? lookback : jan1);
 
   const [profile, goals, habits, checkins, note] = await Promise.all([
-    sb.from('profiles').select('id, display_name').eq('id', me).maybeSingle(),
+    sb.from('profiles').select('id, display_name, share_progress').eq('id', me).maybeSingle(),
     sb.from('goals').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     sb.from('habits').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     fetchAll(() => sb.from('checkins').select('habit_id, day').eq('user_id', me).gte('day', from).order('day')),
@@ -154,22 +153,18 @@ async function loadOwn() {
 }
 
 async function loadGroup() {
-  const me = state.user.id;
-  const since = ymd(addDays(today(), -90));
-  const [groups, members, profiles, otherHabits, otherCheckins] = await Promise.all([
+  const [groups, members, profiles, progress] = await Promise.all([
     sb.from('groups').select('id, name, invite_code, owner_id').order('created_at'),
     sb.from('group_members').select('group_id, user_id'),
     sb.from('profiles').select('id, display_name'),
-    sb.from('habits').select('id, user_id, title, days, created_at').neq('user_id', me).is('archived_at', null).order('created_at'),
-    fetchAll(() => sb.from('checkins').select('habit_id, day').neq('user_id', me).gte('day', since).order('day')),
+    sb.rpc('group_progress', { today: ymd(today()) }),
   ]);
-  for (const result of [groups, members, profiles, otherHabits]) if (result.error) throw result.error;
+  for (const result of [groups, members, profiles, progress]) if (result.error) throw result.error;
 
   state.groups = groups.data;
   state.members = members.data;
   state.profiles = new Map(profiles.data.map((p) => [p.id, p.display_name]));
-  state.otherHabits = otherHabits.data;
-  state.otherCheckins = groupCheckins(otherCheckins);
+  state.progress = new Map(progress.data.map((row) => [row.user_id, row]));
 }
 
 async function loadEverything() {
@@ -347,10 +342,6 @@ function habitDialog(habit, goalId) {
         )),
       ),
     ),
-    h('label', { class: 'check' },
-      h('input', { type: 'checkbox', name: 'shared', checked: habit ? habit.shared : false }),
-      h('span', {}, h('span', { class: 'strong' }, 'Share with my group'), h('span', { class: 'hint' }, 'Group members see the habit name, check-marks and streak. Never your notes or goals.')),
-    ),
   ], (data) => {
     const picked = data.getAll('days').map(Number);
     if (!picked.length) throw new Error('Pick at least one day.');
@@ -359,7 +350,6 @@ function habitDialog(habit, goalId) {
       cue: data.get('cue').trim() || null,
       goal_id: data.get('goal') || null,
       days: picked,
-      shared: data.get('shared') === 'on',
     };
     return habit ? sb.from('habits').update(row).eq('id', habit.id) : sb.from('habits').insert(row);
   }, habit ? [{
@@ -370,8 +360,8 @@ function habitDialog(habit, goalId) {
 }
 
 function nameDialog() {
-  openDialog('Your name', () => [
-    field('Name shown to your group', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: state.profile ? state.profile.display_name : '' })),
+  openDialog('Your nickname', () => [
+    field('Nickname', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: state.profile ? state.profile.display_name : '' }), 'This is what your group sees. It does not have to be your real name.'),
   ], (data) => sb.from('profiles').update({ display_name: data.get('name').trim() }).eq('id', state.user.id));
 }
 
@@ -458,10 +448,7 @@ function habitLine(habit) {
   const progress = weekProgress(habit, doneSet(habit.id), today());
   return h('button', { class: 'line', type: 'button', onclick: () => habitDialog(habit), 'aria-label': `Edit habit: ${habit.title}` },
     h('span', { class: 'name' }, habit.title),
-    h('span', { class: 'row', style: 'gap: 8px' },
-      habit.shared && h('span', { class: 'badge shared' }, 'Shared'),
-      h('span', { class: 'meta' }, `${progress.done} of ${progress.planned} this week`),
-    ),
+    h('span', { class: 'meta' }, `${progress.done} of ${progress.planned} this week`),
   );
 }
 
@@ -578,10 +565,23 @@ async function copyInvite(group) {
   }
 }
 
+function percent(value) {
+  return value == null ? '–' : `${value}%`;
+}
+
+function progressRow(name, row, hiddenText) {
+  const stat = (label, value) => h('div', { class: 'stat' }, h('b', {}, percent(value)), h('span', {}, label));
+  return h('div', { class: 'member' },
+    h('p', { class: 'heading-sm', style: 'overflow-wrap: anywhere' }, name),
+    row
+      ? h('div', { class: 'statrow' }, stat('Today', row.day_pct), stat('This week', row.week_pct), stat('This month', row.month_pct))
+      : h('p', { class: 'small muted' }, hiddenText),
+  );
+}
+
 function groupScreen() {
   const me = state.user.id;
-  const now = today();
-  const since = addDays(now, -90);
+  const sharing = !!(state.profile && state.profile.share_progress);
 
   const createForm = h('form', {
     class: 'stack',
@@ -619,27 +619,10 @@ function groupScreen() {
       ),
       h('p', { class: 'small muted' }, 'Invite code: ', h('span', { class: 'code' }, group.invite_code)),
       h('hr', { class: 'divider' }),
+      progressRow(`${state.profile ? state.profile.display_name : 'You'} (you)`, state.progress.get(me), ''),
+      !sharing && h('p', { class: 'small muted' }, 'Only you can see your numbers. Switch sharing on below to show them to the group.'),
+      others.map((id) => progressRow(state.profiles.get(id) || 'Member', state.progress.get(id), 'Progress not shared.')),
       !others.length && h('p', { class: 'small muted' }, 'No one else has joined yet. Send the invite link to get started.'),
-      others.map((id) => {
-        const habits = state.otherHabits.filter((habit) => habit.user_id === id);
-        return h('div', { class: 'member' },
-          h('p', { class: 'heading-sm' }, state.profiles.get(id) || 'Member'),
-          !habits.length && h('p', { class: 'small muted' }, 'Nothing shared yet.'),
-          habits.map((habit) => {
-            const done = doneSet(habit.id, state.otherCheckins);
-            const dots = weekDots(habit, done, now);
-            const streak = streakStats(habit, done, since, now).current;
-            const doneCount = dots.filter((dot) => dot === 'done').length;
-            return h('div', { class: 'shared-habit' },
-              h('div', { class: 'grow' },
-                h('p', { style: 'overflow-wrap: anywhere' }, habit.title),
-                h('p', { class: 'small muted' }, streak > 0 ? `${streak}-day streak` : 'No streak yet'),
-              ),
-              h('div', { class: 'dots', role: 'img', 'aria-label': `${doneCount} done this week` }, dots.map((dot) => h('i', { class: dot }))),
-            );
-          }),
-        );
-      }),
       h('div', { class: 'row between' },
         h('span', {}),
         h('button', {
@@ -658,23 +641,20 @@ function groupScreen() {
     );
   });
 
-  const sharing = state.habits.length > 0 && h('section', { class: 'card' },
-    h('div', {},
-      h('h2', { class: 'card-title' }, 'What you share'),
-      h('p', { class: 'small muted' }, 'Group members see the habit name, check-marks and streak. Notes and goals stay private.'),
-    ),
-    h('div', {},
-      state.habits.map((habit) => h('label', { class: 'check' },
-        h('input', {
-          type: 'checkbox', checked: habit.shared,
-          onchange: async (event) => {
-            const shared = event.target.checked;
-            if (await run(() => sb.from('habits').update({ shared }).eq('id', habit.id))) habit.shared = shared;
-            else event.target.checked = !shared;
-          },
-        }),
-        h('span', { style: 'overflow-wrap: anywhere' }, habit.title),
-      )),
+  const sharingCard = h('section', { class: 'card' },
+    h('label', { class: 'check' },
+      h('input', {
+        type: 'checkbox', checked: sharing,
+        onchange: async (event) => {
+          const share = event.target.checked;
+          if (await run(() => sb.from('profiles').update({ share_progress: share }).eq('id', me), share ? 'Your progress is now shared.' : 'Your progress is now private.')) refresh();
+          else event.target.checked = !share;
+        },
+      }),
+      h('span', {},
+        h('span', { class: 'strong' }, 'Share my progress with my groups'),
+        h('span', { class: 'hint' }, 'Members see three percentages: today, this week and this month. They never see your habits, goals or notes.'),
+      ),
     ),
   );
 
@@ -683,8 +663,8 @@ function groupScreen() {
       h('p', { class: 'label' }, 'Private by default'),
       h('h1', { class: 'title' }, 'Group'),
     ),
-    !state.groups.length && h('p', { class: 'muted' }, 'Share progress with people you invite. Nothing is visible to anyone until you join a group and switch sharing on for a habit.'),
-    h('div', { class: 'stack-lg' }, groupCards, sharing),
+    !state.groups.length && h('p', { class: 'muted' }, 'Compare progress with people you invite. They see how much of your plan you completed, never what your habits are.'),
+    h('div', { class: 'stack-lg' }, groupCards, sharingCard),
     h('section', { class: 'card' }, createForm, h('hr', { class: 'divider' }), joinForm),
     h('section', { class: 'card' },
       h('div', { class: 'row between' },
@@ -693,7 +673,7 @@ function groupScreen() {
           h('p', { class: 'strong', style: 'overflow-wrap: anywhere' }, state.profile ? state.profile.display_name : ''),
           h('p', { class: 'small muted', style: 'overflow-wrap: anywhere' }, state.user.email || ''),
         ),
-        h('button', { class: 'btn ghost small', type: 'button', onclick: nameDialog }, 'Edit name'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: nameDialog }, 'Edit nickname'),
       ),
       h('button', { class: 'btn secondary', type: 'button', onclick: () => sb.auth.signOut() }, 'Sign out'),
     ),
@@ -741,7 +721,7 @@ function authScreen() {
       }
     },
   },
-    creating && field('Your name', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, autocomplete: 'name' })),
+    creating && field('Nickname', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, autocomplete: 'nickname' }), 'This is what your group sees. It does not have to be your real name.'),
     field('Email', h('input', { class: 'input', name: 'email', type: 'email', required: true, autocomplete: 'email' })),
     field('Password', h('input', { class: 'input', name: 'password', type: 'password', required: true, minlength: 8, autocomplete: creating ? 'new-password' : 'current-password' }), creating && 'At least 8 characters.'),
     errorBox,
@@ -807,7 +787,7 @@ function setUser(user) {
   }
   if (next) loadEverything();
   else {
-    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), note: '', groups: [], members: [], otherHabits: [], otherCheckins: new Map(), tab: 'today', loading: true });
+    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), note: '', groups: [], members: [], progress: new Map(), tab: 'today', loading: true });
     render();
   }
 }
