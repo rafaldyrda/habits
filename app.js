@@ -239,43 +239,151 @@ function avatar(userId, name, size) {
   return h('span', { class: 'avatar initial', style, 'aria-hidden': 'true' }, initial);
 }
 
-// Crops a picture to a centred square and shrinks it to a small JPEG in the
-// browser. Only the small copy is uploaded, and details stored inside the
-// original file, such as where it was taken, are left behind.
-async function squareJpeg(file, size = 320) {
+// Loads a picked picture so it can be shown and cropped.
+function loadPicture(file) {
   const url = URL.createObjectURL(file);
-  try {
+  return new Promise((resolve, reject) => {
     const image = new Image();
-    await new Promise((resolve, reject) => {
-      image.onload = resolve;
-      image.onerror = () => reject(new Error('unreadable'));
-      image.src = url;
+    image.onload = () => (Math.min(image.naturalWidth, image.naturalHeight) > 0 ? resolve({ image, url }) : reject(new Error('unreadable')));
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('unreadable')); };
+    image.src = url;
+  });
+}
+
+// Lets the person choose which part of their picture is used: drag to move it,
+// pinch or use the slider to zoom. Resolves with a small square JPEG of the
+// chosen part, or null if they cancel. Only that small copy is uploaded, and
+// details stored inside the original file, such as where it was taken, are left behind.
+function cropDialog(image, url, size = 320) {
+  return new Promise((resolve) => {
+    const width = image.naturalWidth;
+    const height = image.naturalHeight;
+    let view = 300; // side of the square crop window, in screen pixels
+    let minScale = 1;
+    let scale = 1;
+    let x = 0; // position of the picture's top-left corner inside the window
+    let y = 0;
+    let result = null;
+
+    const picture = h('img', { src: url, alt: '', draggable: 'false' });
+    const frame = h('div', { class: 'cropper', tabindex: '0', role: 'group', 'aria-label': 'Your picture. Drag to move it, or use the arrow keys.' }, picture);
+    const slider = h('input', { class: 'zoom', type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': 'Zoom' });
+
+    const place = () => {
+      // Keep the window fully covered by the picture.
+      x = Math.min(0, Math.max(view - width * scale, x));
+      y = Math.min(0, Math.max(view - height * scale, y));
+      picture.style.width = `${width * scale}px`;
+      picture.style.height = `${height * scale}px`;
+      picture.style.left = `${x}px`;
+      picture.style.top = `${y}px`;
+      slider.value = String(scale / minScale);
+    };
+    // Zoom while keeping the point at (cx, cy) in the window where it is.
+    const zoomTo = (next, cx = view / 2, cy = view / 2) => {
+      const clamped = Math.min(minScale * 4, Math.max(minScale, next));
+      x = cx - (cx - x) * (clamped / scale);
+      y = cy - (cy - y) * (clamped / scale);
+      scale = clamped;
+      place();
+    };
+
+    slider.addEventListener('input', () => zoomTo(minScale * Number(slider.value)));
+    frame.addEventListener('keydown', (event) => {
+      const step = { ArrowLeft: [20, 0], ArrowRight: [-20, 0], ArrowUp: [0, 20], ArrowDown: [0, -20] }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      x += step[0];
+      y += step[1];
+      place();
     });
-    const side = Math.min(image.naturalWidth, image.naturalHeight);
-    if (!side) throw new Error('unreadable');
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    canvas.getContext('2d').drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size);
-    return await new Promise((resolve, reject) => {
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('unreadable'))), 'image/jpeg', 0.85);
+
+    // Dragging with one finger or the mouse moves the picture; two fingers zoom.
+    const pointers = new Map();
+    let lastDistance = 0;
+    const local = (event) => {
+      const box = frame.getBoundingClientRect();
+      return { px: event.clientX - box.left, py: event.clientY - box.top };
+    };
+    frame.addEventListener('pointerdown', (event) => {
+      if (frame.setPointerCapture) frame.setPointerCapture(event.pointerId);
+      pointers.set(event.pointerId, local(event));
+      lastDistance = 0;
     });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+    frame.addEventListener('pointermove', (event) => {
+      if (!pointers.has(event.pointerId)) return;
+      const before = pointers.get(event.pointerId);
+      const now = local(event);
+      pointers.set(event.pointerId, now);
+      if (pointers.size === 1) {
+        x += now.px - before.px;
+        y += now.py - before.py;
+        place();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const distance = Math.hypot(a.px - b.px, a.py - b.py);
+        if (lastDistance > 0) zoomTo(scale * (distance / lastDistance), (a.px + b.px) / 2, (a.py + b.py) / 2);
+        lastDistance = distance;
+      }
+    });
+    const release = (event) => { pointers.delete(event.pointerId); lastDistance = 0; };
+    frame.addEventListener('pointerup', release);
+    frame.addEventListener('pointercancel', release);
+
+    const use = h('button', { class: 'btn primary', type: 'button' }, 'Use this photo');
+    use.addEventListener('click', () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const side = view / scale; // the chosen square, measured on the original picture
+      canvas.getContext('2d').drawImage(image, -x / scale, -y / scale, side, side, 0, 0, size, size);
+      canvas.toBlob((blob) => { result = blob; dialog.close(); }, 'image/jpeg', 0.85);
+    });
+
+    const dialog = h('dialog', {},
+      h('div', { class: 'stack-lg' },
+        h('h2', { class: 'card-title' }, 'Position your photo'),
+        frame,
+        h('div', { class: 'row' }, h('span', { class: 'small muted' }, 'Zoom'), slider),
+        h('p', { class: 'hint' }, 'Drag the picture to choose what shows inside the circle. Pinch or use the slider to zoom.'),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn ghost', type: 'button', onclick: () => dialog.close() }, 'Cancel'),
+          use,
+        ),
+      ),
+    );
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      URL.revokeObjectURL(url);
+      render();
+      resolve(result);
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+
+    // Start zoomed out as far as possible, centred.
+    view = frame.clientWidth || 300;
+    minScale = view / Math.min(width, height);
+    scale = minScale;
+    x = (view - width * scale) / 2;
+    y = (view - height * scale) / 2;
+    place();
+  });
 }
 
 async function uploadPhoto(file) {
   if (!file) return;
   const me = state.user.id;
   const previous = state.profile ? state.profile.avatar_path : null;
-  let blob;
+  let picked;
   try {
-    blob = await squareJpeg(file);
+    picked = await loadPicture(file);
   } catch {
     toast('That picture could not be read. Try a JPG or PNG.');
     return;
   }
+  const blob = await cropDialog(picked.image, picked.url);
+  if (!blob) return; // cancelled
   toast('Saving your photo…');
   // A new file name each time, so the old picture is never shown from a cache.
   const path = `${me}/avatar-${Date.now()}.jpg`;
@@ -1433,7 +1541,7 @@ function profileScreen() {
           hasPhoto && h('button', { class: 'btn ghost small', type: 'button', onclick: removePhoto }, 'Remove photo'),
         ),
       ),
-      h('p', { class: 'hint' }, 'Your photo is cropped to a square. Only you and the members of your groups can see it.'),
+      h('p', { class: 'hint' }, 'After picking a picture you choose which part of it to show. Only you and the members of your groups can see it.'),
     ),
     h('section', { class: 'card' },
       h('div', { class: 'row between' },
