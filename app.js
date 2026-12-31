@@ -1635,6 +1635,13 @@ function groupInviteDialog(group) {
           h('button', { class: 'btn secondary grow', type: 'button', onclick: () => copy(link, 'Invite link copied.') }, 'Copy link'),
         ),
         h('p', { class: 'hint' }, '"Copy invite" copies the message above with your link. "Copy link" copies only the link.'),
+        group.owner_id === state.user.id && h('button', {
+          class: 'btn ghost block', type: 'button',
+          onclick: async () => {
+            if (!confirm(`Make a new invite link for "${group.name}"? The old link and code stop working for anyone who has not joined yet.`)) return;
+            if (await run(() => sb.rpc('new_group_invite', { p_group: group.id }), 'New invite link made. The old one no longer works.')) { close(); refresh(); }
+          },
+        }, 'Make a new invite link'),
       ),
       h('div', { class: 'actions' }, h('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Close')),
     ),
@@ -1749,7 +1756,22 @@ function groupScreen() {
       h('hr', { class: 'divider' }),
       progressRow(me, `${state.profile ? state.profile.display_name : 'You'} (you)`, state.progress.get(me), ''),
       !sharing && h('p', { class: 'small muted' }, 'Only you can see your numbers. Switch sharing on below to show them to the group.'),
-      others.map((id) => progressRow(id, state.profiles.get(id) || 'Member', state.progress.get(id), 'Progress not shared.')),
+      others.map((id) => {
+        const name = state.profiles.get(id) || 'Member';
+        return [
+          progressRow(id, name, state.progress.get(id), 'Progress not shared.'),
+          group.owner_id === me && h('div', { class: 'row between' },
+            h('span', {}),
+            h('button', {
+              class: 'btn ghost small', type: 'button', 'aria-label': `Remove ${name} from ${group.name}`,
+              onclick: async () => {
+                if (!confirm(`Remove ${name} from "${group.name}"? They can rejoin with the invite link unless you also make a new one.`)) return;
+                if (await run(() => sb.from('group_members').delete().eq('group_id', group.id).eq('user_id', id), `${name} was removed.`)) refresh();
+              },
+            }, 'Remove from group'),
+          ),
+        ];
+      }),
       !others.length && h('p', { class: 'small muted' }, 'No one else has joined yet. Send the invite link to get started.'),
       h('div', { class: 'row between' },
         h('span', {}),
@@ -1881,6 +1903,13 @@ function profileScreen() {
         h('button', { class: 'btn secondary grow', type: 'button', onclick: copyInviteMessage }, 'Copy invite'),
         h('button', { class: 'btn secondary grow', type: 'button', onclick: copyInviteCode }, 'Copy code'),
       ),
+      h('button', {
+        class: 'btn ghost block', type: 'button',
+        onclick: async () => {
+          if (!confirm('Get a new invite code? Your old code and any invite links you already sent stop working for new sign-ups.')) return;
+          if (await run(() => sb.rpc('new_my_invite_code'), 'You have a new invite code. The old one no longer works.')) refresh();
+        },
+      }, 'Get a new code'),
       h('p', { class: 'hint' }, '"Copy invite" copies a short message with your link, ready to paste into an email or chat.'),
       inviteGroupNote(),
       h('hr', { class: 'divider' }),
