@@ -480,3 +480,12 @@ dialog .actions .left { margin-right: auto; }
 @media (prefers-reduced-motion: reduce) {
   .toast { transition: none; }
 }
+
+/* Example goals in the "Add a goal" form. */
+.examples { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0 14px; background: var(--surface-100); }
+.examples summary { padding: 13px 0; font-weight: 600; cursor: pointer; }
+.examples[open] { padding-bottom: 14px; }
+.example { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-0); }
+.example ul { margin: 4px 0 12px; padding-left: 18px; font-size: 14px; line-height: 22px; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 20px; cursor: pointer; }
+.check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--brand-700); }

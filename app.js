@@ -692,7 +692,64 @@ function customAreas() {
   return [...new Set(own)].sort((x, y) => x.localeCompare(y));
 }
 
+// Ready-made goals with their small habits, shown when adding a goal so people can see how one is set up.
+const GOAL_EXAMPLES = [
+  {
+    title: 'Run a half marathon', category: 'Health', target: 21, unit: 'km',
+    habits: [
+      { title: 'Run 20 minutes', cue: 'After morning coffee', days: [1, 3, 5], when: 'Mon, Wed, Fri' },
+      { title: 'Stretch 5 minutes', cue: 'Before bed', days: [0, 1, 2, 3, 4, 5, 6], when: 'Every day' },
+    ],
+  },
+  {
+    title: 'Read 20 books', category: 'Mind', target: 20, unit: 'books',
+    habits: [
+      { title: 'Read 10 pages', cue: 'Before bed', days: [0, 1, 2, 3, 4, 5, 6], when: 'Every day' },
+      { title: 'No phone in bed', kind: 'quit', replacement: 'Read 5 pages', days: [0, 1, 2, 3, 4, 5, 6], when: 'A habit to quit' },
+    ],
+  },
+  {
+    title: 'Save $5,000', category: 'Money', target: 5000, unit: '$',
+    habits: [
+      { title: 'Move $20 to savings', cue: 'After morning coffee', days: [1, 2, 3, 4, 5], when: 'Weekdays' },
+      { title: 'Review spending for 5 minutes', times: 1, days: [0, 1, 2, 3, 4, 5, 6], when: 'Once a week' },
+    ],
+  },
+];
+
 function goalDialog(goal) {
+  let example = null; // the example the person chose to start from, if any
+  const exampleNote = h('div', { class: 'notice', hidden: true });
+  const useExample = (item, form) => {
+    example = item;
+    form.elements.title.value = item.title;
+    form.elements.category.value = item.category;
+    form.elements.target.value = item.target;
+    form.elements.unit.value = item.unit;
+    newArea.hidden = true;
+    exampleNote.replaceChildren(
+      h('label', { class: 'check' },
+        h('input', { type: 'checkbox', name: 'withHabits', checked: true }),
+        h('span', {}, h('span', { class: 'strong' }, 'Also add its habits: '), item.habits.map((habit) => habit.title).join(', '), '.'),
+      ),
+      h('p', { class: 'hint' }, 'Change anything above first if you like. You can edit or archive the habits afterwards.'),
+    );
+    exampleNote.hidden = false;
+    form.elements.title.focus();
+  };
+  const examples = h('details', { class: 'examples' },
+    h('summary', {}, 'See examples of a goal and its habits'),
+    h('div', { class: 'stack' },
+      GOAL_EXAMPLES.map((item) => h('div', { class: 'example' },
+        h('p', { class: 'label green' }, `Goal · ${item.category}`),
+        h('p', { class: 'strong' }, item.title),
+        h('p', { class: 'small muted' }, `Target: ${item.unit === '$' ? `$${item.target.toLocaleString('en-US')}` : `${item.target} ${item.unit}`}`),
+        h('p', { class: 'label', style: 'margin-top: 8px' }, 'Small habits'),
+        h('ul', {}, item.habits.map((habit) => h('li', {}, habit.title, h('span', { class: 'muted' }, ` · ${habit.when}`)))),
+        h('button', { class: 'btn secondary small', type: 'button', onclick: (event) => useExample(item, event.target.closest('form')) }, 'Use this example'),
+      )),
+    ),
+  );
   const current = goal && goal.category ? goal.category : '';
   const newArea = h('input', { class: 'input', name: 'categoryNew', maxlength: 30, placeholder: 'Name your area', 'aria-label': 'New area name' });
   newArea.hidden = true;
@@ -709,6 +766,7 @@ function goalDialog(goal) {
   );
   openDialog(goal ? 'Edit goal' : 'Add a goal', () => [
     !goal && h('p', { class: 'muted' }, 'A goal is where you want to be by the end of the year. You do not check off a goal itself. You add small habits to it, and checking those off each day is what moves you toward it.'),
+    !goal && examples,
     field('Goal', h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: goal ? goal.title : '', placeholder: 'Run a half marathon' })),
     field('Area (optional)', areaSelect, 'Goals are grouped by area on the Goals screen. Pick one, or choose "Add your own" to type a new one.'),
     newArea,
@@ -722,7 +780,8 @@ function goalDialog(goal) {
     goal && field('Progress so far', h('input', { class: 'input', name: 'current', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: goal.current_value }),
       'Type your new total here whenever you make progress, then save. For example, change 8 to 10 after a 10 km run. Checking off habits does not change this number.'),
     h('p', { class: 'hint' }, 'Goals and their numbers are always private to you.'),
-  ], (data) => {
+    exampleNote,
+  ], async (data) => {
     const target = parseFloat(data.get('target'));
     const current = parseFloat(data.get('current'));
     const picked = data.get('category');
@@ -738,7 +797,24 @@ function goalDialog(goal) {
       row.current_value = current >= 0 ? current : 0;
       return sb.from('goals').update(row).eq('id', goal.id);
     }
-    return sb.from('goals').insert(row);
+    if (!example || !data.get('withHabits')) return sb.from('goals').insert(row);
+    // Starting from an example: save the goal, then its habits linked to it.
+    const saved = await sb.from('goals').insert(row).select('id').single();
+    if (saved.error) return saved;
+    const start = ymd(today());
+    const added = await sb.from('habits').insert(example.habits.map((habit) => ({
+      title: habit.title,
+      kind: habit.kind === 'quit' ? 'quit' : 'build',
+      cue: habit.cue || null,
+      replacement: habit.replacement || null,
+      goal_id: saved.data.id,
+      days: habit.days,
+      times_per_week: habit.times || null,
+      start_date: start,
+    })));
+    if (added.error) return { error: new Error(`Your goal was saved, but its habits were not. ${friendly(added.error)}`) };
+    toast(`Goal added with ${example.habits.length} habits.`);
+    return added;
   }, goal ? [{
     label: 'Archive goal',
     danger: true,
