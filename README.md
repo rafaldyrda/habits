@@ -5,6 +5,7 @@ A small personal tracking app in the spirit of a bullet journal: set goals for t
 ## What is in it
 
 - **Today**: the day's habits as a one-tap checklist, a "missed" warning so you never miss twice, a week strip, and a one-line note. Move back to an earlier day to check off something you forgot, or skip a day so it does not count as missed.
+- **Habits to quit**: a habit can be one to build or one to quit. Quit habits ask what you will do instead, and each day you confirm you stayed clear.
 - **Goals**: yearly goals with an optional number target, and the habits that feed each one.
 - **Year**: one square per day for each habit, with completion rate and best streak.
 - **Group**: create a group or join one by invite link. Once you switch sharing on, members see three percentages for you: today, this week and this month. They never see your habits, goals or notes.

@@ -13,7 +13,7 @@ const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Monday first
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
-const HABIT_SOFT_LIMIT = 5;
+const HABIT_SOFT_LIMIT = 4;
 
 const state = {
   user: null,
@@ -388,11 +388,32 @@ function habitDialog(habit, goalId) {
   const selectedGoal = habit ? habit.goal_id : goalId;
   const days = habit ? habit.days : [0, 1, 2, 3, 4, 5, 6];
   const overLimit = !habit && state.habits.length >= HABIT_SOFT_LIMIT;
+  const isQuit = !!habit && habit.kind === 'quit';
+  const titleInput = h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: habit ? habit.title : '', placeholder: isQuit ? 'No phone in bed' : 'Run 20 minutes' });
+  const cueField = field('When will you do it?', h('input', { class: 'input', name: 'cue', maxlength: 120, value: habit && habit.cue ? habit.cue : '', placeholder: 'After morning coffee' }));
+  const replacementField = field('What will you do instead?', h('input', { class: 'input', name: 'replacement', maxlength: 120, value: habit && habit.replacement ? habit.replacement : '', placeholder: 'Read 5 pages' }), 'Each day you confirm that you stayed clear.');
+  cueField.hidden = isQuit;
+  replacementField.hidden = !isQuit;
+  // Show the question that fits the kind of habit.
+  function syncKind(event) {
+    const quit = event.target.value === 'quit';
+    cueField.hidden = quit;
+    replacementField.hidden = !quit;
+    titleInput.placeholder = quit ? 'No phone in bed' : 'Run 20 minutes';
+  }
   openDialog(habit ? 'Edit habit' : 'Add a habit', () => [
     !habit && h('p', { class: 'muted' }, 'A habit is a small action you repeat. It appears on the Today screen on the days you pick, and you tap it there to check it off. Link it to a goal to see the two together.'),
     overLimit && h('p', { class: 'notice' }, `You already have ${state.habits.length} active habits. A short list is easier to keep up.`),
-    field('Habit', h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: habit ? habit.title : '', placeholder: 'Run 20 minutes' }), 'Keep it small enough to do on a bad day.'),
-    field('When will you do it?', h('input', { class: 'input', name: 'cue', maxlength: 120, value: habit && habit.cue ? habit.cue : '', placeholder: 'After morning coffee' })),
+    h('div', { class: 'field' },
+      h('span', { class: 'legend' }, 'What kind of habit?'),
+      h('div', { class: 'choice', role: 'radiogroup', 'aria-label': 'What kind of habit?' },
+        h('label', {}, h('input', { type: 'radio', name: 'kind', value: 'build', checked: !isQuit, onchange: syncKind }), 'Build'),
+        h('label', {}, h('input', { type: 'radio', name: 'kind', value: 'quit', checked: isQuit, onchange: syncKind }), 'Quit'),
+      ),
+    ),
+    field('Habit', titleInput, 'Keep it small enough to do on a bad day.'),
+    cueField,
+    replacementField,
     field('Start date', h('input', { class: 'input', name: 'start', type: 'date', required: true, max: ymd(today()), value: habit && habit.start_date ? habit.start_date : ymd(today()) }), 'Set an earlier date to fill in days you have already done.'),
     field('Goal', h('select', { class: 'input', name: 'goal' },
       h('option', { value: '' }, 'No goal'),
@@ -412,9 +433,12 @@ function habitDialog(habit, goalId) {
     if (!picked.length) throw new Error('Pick at least one day.');
     const start = data.get('start');
     if (!start || start > ymd(today())) throw new Error('Pick a start date that is today or earlier.');
+    const kind = data.get('kind') === 'quit' ? 'quit' : 'build';
     const row = {
       title: data.get('title').trim(),
-      cue: data.get('cue').trim() || null,
+      kind,
+      cue: kind === 'build' ? data.get('cue').trim() || null : null,
+      replacement: kind === 'quit' ? data.get('replacement').trim() || null : null,
       goal_id: data.get('goal') || null,
       days: picked,
       start_date: start,
@@ -485,6 +509,32 @@ function todayScreen() {
     onchange: (event) => saveNote(key, event.target.value),
   });
 
+  const building = shown.filter((habit) => habit.kind !== 'quit');
+  const quitting = shown.filter((habit) => habit.kind === 'quit');
+  const habitRow = (habit) => {
+    const isQuit = habit.kind === 'quit';
+    const done = doneSet(habit.id).has(key);
+    const skipped = skipSet(habit.id).has(key);
+    const missed = isToday && !done && !skipped ? missedRun(habit, doneSet(habit.id), now, skipSet(habit.id)) : 0;
+    const detail = isQuit ? (habit.replacement ? `Instead: ${habit.replacement}` : 'Tap to confirm you stayed clear') : habit.cue;
+    return h('div', { class: 'habit-row' },
+      h('button', {
+        class: `habit${skipped ? ' skipped' : ''}`, type: 'button', 'aria-pressed': String(done),
+        'aria-label': isQuit ? `${habit.title}: ${done ? 'stayed clear' : 'not confirmed'}` : null,
+        onclick: () => toggleCheckin(habit, key),
+      },
+        h('span', { class: 'box' }, icon(skipped ? 'skip' : 'check', 16, 2.5)),
+        h('span', { class: 'grow' },
+          h('span', { class: 'name' }, habit.title),
+          detail && h('span', { class: 'cue' }, detail),
+        ),
+        skipped && h('span', { class: 'badge neutral' }, 'Skipped'),
+        missed > 0 && h('span', { class: 'badge warning' }, `${isQuit ? 'Not logged' : 'Missed'} ${missed} ${missed === 1 ? 'day' : 'days'}`),
+      ),
+      h('button', { class: 'more', type: 'button', 'aria-label': `More options for ${habit.title}`, onclick: () => habitMenu(habit, day) }, icon('more', 20, 2)),
+    );
+  };
+
   return h('main', { class: 'screen' },
     h('div', { class: 'hero' },
       h('div', { class: 'row between' },
@@ -506,27 +556,12 @@ function todayScreen() {
     h('section', { class: 'stack' },
       h('h2', { class: 'label' }, 'Habits'),
       !state.habits.length && emptyState('No habits yet. Start with one goal and one small habit.', 'Set up a goal', () => { state.tab = 'goals'; render(); }),
-      state.habits.length > 0 && !shown.length && h('p', { class: 'muted' }, isToday ? 'Nothing is scheduled for today.' : 'Nothing was scheduled for this day.'),
-      shown.map((habit) => {
-        const done = doneSet(habit.id).has(key);
-        const skipped = skipSet(habit.id).has(key);
-        const missed = isToday && !done && !skipped ? missedRun(habit, doneSet(habit.id), now, skipSet(habit.id)) : 0;
-        return h('div', { class: 'habit-row' },
-          h('button', {
-            class: `habit${skipped ? ' skipped' : ''}`, type: 'button', 'aria-pressed': String(done),
-            onclick: () => toggleCheckin(habit, key),
-          },
-            h('span', { class: 'box' }, icon(skipped ? 'skip' : 'check', 16, 2.5)),
-            h('span', { class: 'grow' },
-              h('span', { class: 'name' }, habit.title),
-              habit.cue && h('span', { class: 'cue' }, habit.cue),
-            ),
-            skipped && h('span', { class: 'badge neutral' }, 'Skipped'),
-            missed > 0 && h('span', { class: 'badge warning' }, `Missed ${missed} ${missed === 1 ? 'day' : 'days'}`),
-          ),
-          h('button', { class: 'more', type: 'button', 'aria-label': `More options for ${habit.title}`, onclick: () => habitMenu(habit, day) }, icon('more', 20, 2)),
-        );
-      }),
+      state.habits.length > 0 && !building.length && h('p', { class: 'muted' }, isToday ? 'Nothing to build is scheduled for today.' : 'Nothing to build was scheduled for this day.'),
+      building.map(habitRow),
+    ),
+    quitting.length > 0 && h('section', { class: 'stack' },
+      h('h2', { class: 'label' }, 'Staying clear of'),
+      quitting.map(habitRow),
     ),
     state.habits.length > 0 && h('section', { class: 'stack' },
       h('h2', { class: 'label' }, isToday ? 'This week' : 'That week'),
@@ -544,7 +579,10 @@ function habitLine(habit) {
   const progress = weekProgress(habit, doneSet(habit.id), today(), skipSet(habit.id));
   return h('button', { class: 'line', type: 'button', onclick: () => habitDialog(habit), 'aria-label': `Edit habit: ${habit.title}` },
     h('span', { class: 'name' }, habit.title),
-    h('span', { class: 'meta' }, `${progress.done} of ${progress.planned} this week`),
+    h('span', { class: 'row', style: 'gap: 8px' },
+      habit.kind === 'quit' && h('span', { class: 'badge neutral' }, 'Quit'),
+      h('span', { class: 'meta' }, `${progress.done} of ${progress.planned} this week`),
+    ),
   );
 }
 
