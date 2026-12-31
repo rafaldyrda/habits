@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612312110';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312110';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612312211';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312211';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202612312110';
+} from './logic.js?v=202612312211';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -82,6 +82,7 @@ const ICONS = {
   prev: '<path d="M15 18l-6-6 6-6"/>',
   next: '<path d="M9 18l6-6-6-6"/>',
   more: '<circle cx="5" cy="12" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="19" cy="12" r="1.25"/>',
+  share: '<path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>',
   moreV: '<circle cx="12" cy="5" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="12" cy="19" r="1.25"/>',
   skip: '<path d="M6 12h12"/>',
   minus: '<path d="M5 12h14"/>',
@@ -436,7 +437,10 @@ async function loadEverything() {
   await loadAll();
   state.loading = false;
   render();
-  if (!state.loadError) offerPendingGroup();
+  if (!state.loadError) {
+    await offerPendingGroup();
+    setTimeout(offerInstall, 1500); // gives the browser a moment to say whether it can install the app
+  }
 }
 
 // Loads the person's own data and their group data separately, so a group problem never hides the journal.
@@ -488,6 +492,92 @@ async function offerPendingGroup() {
   } finally {
     offeringGroup = false;
   }
+}
+
+// ---------- Install on the phone ----------
+
+// Android browsers hand over an "install" event when the app can be installed with one tap.
+let installEvent = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installEvent = event;
+});
+window.addEventListener('appinstalled', () => {
+  installEvent = null;
+  storageSet('installAsked', '1');
+});
+
+function isInstalled() {
+  return navigator.standalone === true || (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches);
+}
+
+// 'ios', 'android' or null (not a phone or tablet).
+function phoneKind() {
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+  if (/Android/.test(ua)) return 'android';
+  return null;
+}
+
+// Apps such as Instagram and Facebook open links in their own small browser, which cannot install anything.
+function inAppBrowser() {
+  return /FBAN|FBAV|FB_IAB|Instagram|Line\/|Messenger|LinkedInApp|TikTok|Snapchat|GSA\//.test(navigator.userAgent || '');
+}
+
+function canInstall() {
+  return !isInstalled() && !!phoneKind();
+}
+
+// Asks once per phone, the first time the person is signed in there.
+function offerInstall() {
+  if (!state.user || !canInstall() || storageGet('installAsked') || document.querySelector('dialog[open]')) return;
+  storageSet('installAsked', '1');
+  installDialog();
+}
+
+function installDialog() {
+  const kind = phoneKind();
+  const oneTap = !!installEvent;
+  const step = (number, ...content) => h('li', { class: 'install-step' }, h('span', { class: 'install-num' }, String(number)), h('span', {}, content));
+  let steps;
+  if (oneTap) steps = null;
+  else if (inAppBrowser()) {
+    steps = [
+      step(1, t('Open this page in your phone\'s browser first (Safari or Chrome). Look for "Open in browser" in the menu.')),
+      step(2, t('Then come back to Profile and tap "Add to Home Screen".')),
+    ];
+  } else if (kind === 'ios') {
+    steps = [
+      step(1, t('Tap the Share button'), ' ', icon('share', 18, 2), ' ', t('in your browser\'s toolbar.')),
+      step(2, t('Scroll down and tap "Add to Home Screen".')),
+      step(3, t('Tap "Add".')),
+    ];
+  } else {
+    steps = [
+      step(1, t('Open your browser\'s menu'), ' ', icon('moreV', 18, 2)),
+      step(2, t('Tap "Add to Home screen" or "Install app".')),
+      step(3, t('Tap "Install" or "Add".')),
+    ];
+  }
+  openDialog(
+    t('Add Habit Journal to your Home Screen'),
+    () => h('div', { class: 'stack' },
+      h('p', {}, t('It opens like an app, full screen and one tap away, so checking off your habits takes seconds.')),
+      steps && h('ol', { class: 'install-steps' }, steps),
+      h('p', { class: 'small muted' }, t('You can do this later from Profile.')),
+    ),
+    async () => {
+      if (!oneTap || !installEvent) return null;
+      const event = installEvent;
+      installEvent = null; // the browser allows one use
+      await event.prompt();
+      const choice = await event.userChoice;
+      if (choice && choice.outcome === 'accepted') toast(t('Habit Journal is on your Home Screen.'));
+      return null;
+    },
+    [],
+    oneTap ? { submitLabel: t('Install'), cancelLabel: t('Not now') } : { submitLabel: t('Got it'), cancelLabel: t('Not now') },
+  );
 }
 
 // ---------- Actions ----------
@@ -673,7 +763,7 @@ function openDialog(titleText, buildFields, onSubmit, extraActions = [], options
     dialog.remove();
     if (options.onClose) options.onClose();
     await refresh();
-    setTimeout(offerPendingGroup, 0); // a group invite that waited behind this form
+    setTimeout(async () => { await offerPendingGroup(); offerInstall(); }, 0); // a group invite or the install question that waited behind this form
     // After a monthly reset, open each habit the person chose to make smaller.
     while (shrinkQueue.length) {
       const id = shrinkQueue.shift();
@@ -1978,6 +2068,13 @@ function profileScreen() {
         )),
         !state.referrals.length && h('p', { class: 'small muted' }, t('When someone signs up with your code, they will be listed here.')),
       ),
+    ),
+    canInstall() && h('section', { class: 'card' },
+      h('div', {},
+        h('h2', { class: 'card-title' }, t('Add to Home Screen')),
+        h('p', { class: 'small muted' }, t('Open Habit Journal like an app, straight from your phone\'s Home Screen.')),
+      ),
+      h('button', { class: 'btn secondary', type: 'button', style: 'align-self: flex-start', onclick: installDialog }, t('Add to Home Screen')),
     ),
     h('section', { class: 'card' },
       field(t('Language'), h('select', { class: 'input', onchange: (event) => setLanguage(event.target.value) },

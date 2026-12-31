@@ -480,5 +480,22 @@ const PL = {
  "You need to sign in first.": "Najpierw się zaloguj.",
  "Only the person who started this group can change its invite link.": "Tylko osoba, która założyła tę grupę, może zmienić jej link z zaproszeniem.",
  "User already registered": "Ten adres e-mail ma już konto.",
- "New password should be different from the old password.": "Nowe hasło musi być inne niż poprzednie."
+ "New password should be different from the old password.": "Nowe hasło musi być inne niż poprzednie.",
+ "Add Habit Journal to your Home Screen": "Dodaj Habit Journal do ekranu początkowego",
+ "It opens like an app, full screen and one tap away, so checking off your habits takes seconds.": "Otwiera się jak aplikacja, na pełnym ekranie i jednym dotknięciem, więc odhaczanie nawyków zajmuje kilka sekund.",
+ "You can do this later from Profile.": "Możesz to zrobić później w zakładce Profil.",
+ "Open this page in your phone's browser first (Safari or Chrome). Look for \"Open in browser\" in the menu.": "Najpierw otwórz tę stronę w przeglądarce telefonu (Safari lub Chrome). Poszukaj w menu opcji „Otwórz w przeglądarce”.",
+ "Then come back to Profile and tap \"Add to Home Screen\".": "Potem wróć do zakładki Profil i wybierz „Dodaj do ekranu początkowego”.",
+ "Tap the Share button": "Dotknij przycisku Udostępnij",
+ "in your browser's toolbar.": "na pasku przeglądarki.",
+ "Scroll down and tap \"Add to Home Screen\".": "Przewiń w dół i wybierz „Do ekranu początkowego”.",
+ "Tap \"Add\".": "Dotknij „Dodaj”.",
+ "Open your browser's menu": "Otwórz menu przeglądarki",
+ "Tap \"Add to Home screen\" or \"Install app\".": "Wybierz „Dodaj do ekranu głównego” lub „Zainstaluj aplikację”.",
+ "Tap \"Install\" or \"Add\".": "Dotknij „Zainstaluj” lub „Dodaj”.",
+ "Habit Journal is on your Home Screen.": "Habit Journal jest już na Twoim ekranie początkowym.",
+ "Install": "Zainstaluj",
+ "Got it": "Rozumiem",
+ "Add to Home Screen": "Dodaj do ekranu początkowego",
+ "Open Habit Journal like an app, straight from your phone's Home Screen.": "Otwieraj Habit Journal jak aplikację, prosto z ekranu początkowego telefonu."
 };

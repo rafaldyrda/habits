@@ -500,3 +500,10 @@ dialog .actions .left { margin-right: auto; }
 /* A habit row keeps its name readable: a badge drops to the next line when there is no room beside it. */
 .habit-row .habit { flex-wrap: wrap; }
 .habit-row .habit > .grow, .habit-row .habit > span:not(.box):not(.badge) { flex: 1 1 130px; min-width: 0; }
+
+/* Install steps */
+.install-steps { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.install-step { display: flex; gap: 10px; align-items: flex-start; }
+.install-step > span:last-child { flex: 1; }
+.install-step .icon, .install-step svg { vertical-align: -4px; }
+.install-num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #FF5A36; color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center; }
