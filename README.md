@@ -1,6 +1,6 @@
 # Habit journal
 
-A small personal tracking app in the spirit of a bullet journal: set goals for the year, break them into small daily habits, check in each day, and see the year fill in. Several people can use it, each with their own account, and share selected habits with a group.
+A small personal tracking app in the spirit of a bullet journal: set goals for the year, break them into small daily habits, check in each day, and see the year fill in. Several people can use it, each with their own account, and share how much of their plan they completed with a group. Habits, goals and notes are never shared.
 
 ## What is in it
 
@@ -16,7 +16,7 @@ The **Profile** tab holds your photo, nickname, email and password changes, sign
 
 The app is **invite-only**. Each person has their own invite code, shown on the Profile tab with a shareable link. A new account can only be created with a valid code, and the Profile tab lists who joined with yours. The check runs in the database, so it cannot be bypassed.
 
-Forgotten passwords can be reset from the sign-in screen by email, and changed from the Group screen once signed in.
+Forgotten passwords can be reset from the sign-in screen by email, and changed from the Profile screen once signed in.
 
 ## How it is built
 
@@ -56,3 +56,7 @@ python3 -m http.server 8000
 ```
 
 Then open `http://localhost:8000`.
+
+## Releasing
+
+Run `python3 tools/stamp.py` before committing. It stamps a new version on the links to `app.js`, `logic.js`, `config.js` and `styles.css`, so browsers fetch the new files straight away. The Supabase library is a fixed copy in `vendor/`.

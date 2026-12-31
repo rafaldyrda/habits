@@ -1,11 +1,11 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612312036';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612312045';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202612312036';
+} from './logic.js?v=202612312045';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -1021,10 +1021,18 @@ function deleteAccountDialog() {
     field('Type DELETE to confirm', h('input', { class: 'input', name: 'confirm', required: true, autocomplete: 'off', autocapitalize: 'characters' })),
   ], async (data) => {
     if (data.get('confirm').trim().toUpperCase() !== 'DELETE') throw new Error('Type the word DELETE to confirm.');
+    // The photo goes first, while the account can still remove it. If that fails, nothing is deleted.
     const photo = state.profile ? state.profile.avatar_path : null;
-    if (photo) await sb.storage.from('avatars').remove([photo]);
+    if (photo) {
+      const removed = await sb.storage.from('avatars').remove([photo]);
+      if (removed.error) throw new Error(`Your photo could not be removed, so nothing was deleted. ${friendly(removed.error)}`);
+    }
     const { error } = await sb.rpc('delete_my_account');
-    if (error) throw error;
+    if (error) {
+      // The account is still here but its photo is gone: clear the link so nothing points at a missing file.
+      if (photo) await sb.from('profiles').update({ avatar_path: null }).eq('id', state.user.id);
+      throw error;
+    }
     try { await sb.auth.signOut({ scope: 'local' }); } catch { /* the account is already gone */ }
     setUser(null);
     toast('Your account has been deleted.');
@@ -1872,10 +1880,11 @@ function groupScreen() {
       h('p', { class: 'heading-sm' }, 'Members never see'),
       h('ul', { class: 'plain' },
         h('li', {}, 'Your habits and goals, or their names'),
-        h('li', {}, 'Which days you checked off, skipped or missed'),
+        h('li', {}, 'Which habit you checked off, skipped or missed on any day'),
         h('li', {}, 'Your notes and weekly reviews'),
         h('li', {}, 'Your email address'),
       ),
+      h('p', { class: 'hint' }, 'One thing to know: with only two or three habits, your percentage for a day shows how many of them you did, though never which ones.'),
     ),
   );
 
