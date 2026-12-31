@@ -927,6 +927,19 @@ function nameDialog() {
   ], (data) => sb.from('profiles').update({ display_name: data.get('name').trim() }).eq('id', state.user.id));
 }
 
+// Only the person who started a group can rename it. The invite link and code stay the same.
+function groupNameDialog(group) {
+  openDialog('Rename group', () => [
+    field('Group name', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: group.name }), 'Everyone in the group sees the new name. Your invite link keeps working.'),
+  ], async (data) => {
+    const name = data.get('name').trim();
+    if (!name) return { error: new Error('Enter a group name.') };
+    const result = await sb.from('groups').update({ name }).eq('id', group.id);
+    if (!result.error) toast('Group renamed.');
+    return result;
+  });
+}
+
 // ---------- Screens ----------
 
 function emptyState(text, buttonLabel, onClick) {
@@ -1583,6 +1596,7 @@ function groupScreen() {
           h('p', { class: 'label green' }, `${memberIds.length} ${memberIds.length === 1 ? 'member' : 'members'}`),
           h('h2', { class: 'card-title' }, group.name),
         ),
+        group.owner_id === me && h('button', { class: 'btn ghost small', type: 'button', 'aria-label': `Rename ${group.name}`, onclick: () => groupNameDialog(group) }, 'Rename'),
         h('button', { class: 'btn secondary small', type: 'button', onclick: () => copyInvite(group) }, 'Invite'),
       ),
       h('p', { class: 'small muted' }, 'Invite code: ', h('span', { class: 'code' }, group.invite_code)),
