@@ -60,3 +60,13 @@ Then open `http://localhost:8000`.
 ## Releasing
 
 Run `python3 tools/stamp.py` before committing. It stamps a new version on the links to `app.js`, `logic.js`, `config.js` and `styles.css`, so browsers fetch the new files straight away. The Supabase library is a fixed copy in `vendor/`.
+
+## Reminders
+
+People can switch on one daily notification on Profile. It is sent only when habits are still open that day.
+
+- `sw.js` shows the notification on the phone. It caches nothing.
+- `supabase/functions/reminders/` is the sending service (a Supabase Edge Function). Deploy it with JWT checking off: it checks callers itself.
+- `supabase/migrations/0017_reminders.sql` adds the settings and subscription tables and a schedule that calls the service every five minutes.
+- The signing keys and the schedule password are created on the server and kept in Supabase Vault. Only the public key is in `config.js`.
+- On iPhone and iPad, notifications work only after the app is added to the Home Screen.

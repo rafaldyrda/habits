@@ -497,5 +497,22 @@ const PL = {
  "Install": "Zainstaluj",
  "Got it": "Rozumiem",
  "Add to Home Screen": "Dodaj do ekranu początkowego",
- "Open Habit Journal like an app, straight from your phone's Home Screen.": "Otwieraj Habit Journal jak aplikację, prosto z ekranu początkowego telefonu."
+ "Open Habit Journal like an app, straight from your phone's Home Screen.": "Otwieraj Habit Journal jak aplikację, prosto z ekranu początkowego telefonu.",
+ "Daily reminder": "Codzienne przypomnienie",
+ "One notification a day, and only if habits are still open. It never says what your habits are.": "Jedno powiadomienie dziennie i tylko wtedy, gdy zostały nawyki do odhaczenia. Nigdy nie zdradza, jakie to nawyki.",
+ "On iPhone and iPad, reminders work once Habit Journal is on your Home Screen. Add it, open it from there, then come back to this page.": "Na iPhonie i iPadzie przypomnienia działają, gdy Habit Journal jest na ekranie początkowym. Dodaj go, otwórz stamtąd i wróć na tę stronę.",
+ "This browser cannot show notifications.": "Ta przeglądarka nie obsługuje powiadomień.",
+ "Reminder time saved.": "Zapisano godzinę przypomnienia.",
+ "Reminder is on.": "Przypomnienie włączone.",
+ "Reminder is off.": "Przypomnienie wyłączone.",
+ "Remind me every day": "Przypominaj mi codziennie",
+ "Reminders are on for your account, but not on this device yet. Switch this on to get them here too.": "Przypomnienia są włączone na Twoim koncie, ale jeszcze nie na tym urządzeniu. Włącz je tutaj, żeby dostawać je także na nim.",
+ "Time": "Godzina",
+ "It can arrive up to 5 minutes after the time you pick.": "Może dotrzeć do 5 minut po wybranej godzinie.",
+ "Test sent. It should arrive within a few seconds.": "Wysłano test. Powinien dotrzeć w ciągu kilku sekund.",
+ "Send a test notification": "Wyślij powiadomienie testowe",
+ "Notifications are blocked for Habit Journal. Allow them in your phone's settings, then try again.": "Powiadomienia dla Habit Journal są zablokowane. Zezwól na nie w ustawieniach telefonu i spróbuj ponownie.",
+ "Notifications could not start on this device. Close the app, open it again and try once more.": "Nie udało się uruchomić powiadomień na tym urządzeniu. Zamknij aplikację, otwórz ją ponownie i spróbuj jeszcze raz.",
+ "No device received it. Switch the reminder off and on again on this phone.": "Żadne urządzenie go nie odebrało. Wyłącz i ponownie włącz przypomnienie na tym telefonie.",
+ "Reminders are already on for 10 devices. Switch them off on one first.": "Przypomnienia są już włączone na 10 urządzeniach. Najpierw wyłącz je na jednym z nich."
 };

@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612312211';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312211';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312224';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312224';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202612312211';
+} from './logic.js?v=202612312224';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -26,6 +26,8 @@ const state = {
   loading: true,
   loadError: null, // set when the first load fails, so the screen can offer a retry
   groupError: false,
+  reminder: null, // this person's reminder settings, once loaded
+  pushHere: false, // can this device receive reminders
   goals: [],
   habits: [],
   checkins: new Map(), // habit id -> Set of 'YYYY-MM-DD' that are done
@@ -438,6 +440,7 @@ async function loadEverything() {
   state.loading = false;
   render();
   if (!state.loadError) {
+    loadReminder(); // not awaited: reminders never hold up the journal
     await offerPendingGroup();
     setTimeout(offerInstall, 1500); // gives the browser a moment to say whether it can install the app
   }
@@ -492,6 +495,152 @@ async function offerPendingGroup() {
   } finally {
     offeringGroup = false;
   }
+}
+
+// ---------- Daily reminder ----------
+
+function pushSupported() {
+  return 'serviceWorker' in navigator && typeof window.PushManager !== 'undefined' && typeof window.Notification !== 'undefined';
+}
+
+function localTz() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+}
+
+// The background helper that shows notifications. Resolves to null when it cannot start in time.
+let workerReady = null;
+function pushWorker() {
+  if (!workerReady) {
+    workerReady = Promise.race([
+      navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready),
+      new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]).catch(() => null);
+  }
+  return workerReady;
+}
+
+// Reads the person's reminder settings and whether this device can receive them.
+async function loadReminder() {
+  try {
+    const me = state.user.id;
+    const { data, error } = await sb.from('reminder_settings').select('enabled, remind_at, tz, lang').eq('user_id', me).maybeSingle();
+    if (error) return;
+    state.reminder = data;
+    state.pushHere = false;
+    if (pushSupported() && Notification.permission === 'granted') {
+      const worker = await pushWorker();
+      state.pushHere = !!(worker && await worker.pushManager.getSubscription());
+    }
+    // After travel or a language change, keep the reminder on the person's own clock and language.
+    if (data && data.enabled && state.pushHere && (data.tz !== localTz() || data.lang !== LANG)) {
+      const fixed = await sb.from('reminder_settings').update({ tz: localTz(), lang: LANG }).eq('user_id', me);
+      if (!fixed.error) state.reminder = { ...data, tz: localTz(), lang: LANG };
+    }
+    const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (state.tab === 'profile' && !typing && !document.querySelector('dialog[open]')) render();
+  } catch { /* reminders are optional */ }
+}
+
+function keyBytes(text) {
+  const raw = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+}
+
+function saveReminder(values) {
+  const me = state.user.id;
+  const row = { ...values, tz: localTz(), lang: LANG };
+  // Insert and update are separate on purpose: people may not change every column.
+  return state.reminder
+    ? sb.from('reminder_settings').update(row).eq('user_id', me)
+    : sb.from('reminder_settings').insert({ user_id: me, ...row });
+}
+
+// Switches the reminder on for the account and subscribes this device.
+async function turnReminderOn(time) {
+  // The permission question has to come first, straight from the tap.
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') throw new Error(t('Notifications are blocked for Habit Journal. Allow them in your phone\'s settings, then try again.'));
+  const worker = await pushWorker();
+  if (!worker) throw new Error(t('Notifications could not start on this device. Close the app, open it again and try once more.'));
+  let subscription = await worker.pushManager.getSubscription();
+  if (!subscription) subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(PUSH_PUBLIC_KEY) });
+  const details = subscription.toJSON();
+  const stored = await sb.rpc('save_push_subscription', { p_endpoint: details.endpoint, p_p256dh: details.keys.p256dh, p_auth: details.keys.auth });
+  if (stored.error) throw stored.error;
+  const saved = await saveReminder({ enabled: true, remind_at: time });
+  if (saved.error) throw saved.error;
+  state.pushHere = true;
+  state.reminder = { enabled: true, remind_at: time, tz: localTz(), lang: LANG };
+}
+
+async function sendTestReminder() {
+  const { data, error } = await sb.functions.invoke('reminders', { body: { action: 'test', lang: LANG } });
+  if (error) throw error;
+  if (!data || !data.sent) throw new Error(t('No device received it. Switch the reminder off and on again on this phone.'));
+}
+
+function reminderCard() {
+  const settings = state.reminder;
+  const time = settings && settings.remind_at ? settings.remind_at.slice(0, 5) : '19:00';
+  const on = !!(settings && settings.enabled && state.pushHere);
+  const title = h('div', {},
+    h('h2', { class: 'card-title' }, t('Daily reminder')),
+    h('p', { class: 'small muted' }, t('One notification a day, and only if habits are still open. It never says what your habits are.')),
+  );
+  if (!pushSupported()) {
+    const needsInstall = phoneKind() === 'ios' && !isInstalled();
+    return h('section', { class: 'card' },
+      title,
+      h('p', { class: 'hint' }, needsInstall
+        ? t('On iPhone and iPad, reminders work once Habit Journal is on your Home Screen. Add it, open it from there, then come back to this page.')
+        : t('This browser cannot show notifications.')),
+      needsInstall && h('button', { class: 'btn secondary', type: 'button', style: 'align-self: flex-start', onclick: installDialog }, t('Add to Home Screen')),
+    );
+  }
+  const timeInput = h('input', {
+    class: 'input', type: 'time', value: time, required: true,
+    onchange: async (event) => {
+      const next = event.target.value;
+      if (!next || !on) return;
+      if (await run(() => saveReminder({ remind_at: next }), t('Reminder time saved.'))) state.reminder = { ...state.reminder, remind_at: next };
+      else event.target.value = time;
+    },
+  });
+  return h('section', { class: 'card' },
+    title,
+    h('label', { class: 'check' },
+      h('input', {
+        type: 'checkbox', checked: on,
+        onchange: async (event) => {
+          const box = event.target;
+          box.disabled = true;
+          const ok = box.checked
+            ? await run(() => turnReminderOn(timeInput.value || time), t('Reminder is on.'))
+            : await run(async () => {
+              const saved = await saveReminder({ enabled: false });
+              if (!saved.error) state.reminder = { ...state.reminder, enabled: false };
+              return saved;
+            }, t('Reminder is off.'));
+          if (!ok) box.checked = !box.checked;
+          box.disabled = false;
+          render();
+        },
+      }),
+      h('span', {},
+        h('span', { class: 'strong' }, t('Remind me every day')),
+        settings && settings.enabled && !state.pushHere && h('span', { class: 'hint' }, t('Reminders are on for your account, but not on this device yet. Switch this on to get them here too.')),
+      ),
+    ),
+    field(t('Time'), timeInput, t('It can arrive up to 5 minutes after the time you pick.')),
+    on && h('button', {
+      class: 'btn secondary', type: 'button', style: 'align-self: flex-start',
+      onclick: (event) => {
+        const button = event.target;
+        button.disabled = true;
+        run(sendTestReminder, t('Test sent. It should arrive within a few seconds.')).then(() => { button.disabled = false; });
+      },
+    }, t('Send a test notification')),
+  );
 }
 
 // ---------- Install on the phone ----------
@@ -2069,6 +2218,7 @@ function profileScreen() {
         !state.referrals.length && h('p', { class: 'small muted' }, t('When someone signs up with your code, they will be listed here.')),
       ),
     ),
+    reminderCard(),
     canInstall() && h('section', { class: 'card' },
       h('div', {},
         h('h2', { class: 'card-title' }, t('Add to Home Screen')),
