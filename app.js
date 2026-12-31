@@ -1,0 +1,841 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import {
+  ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
+  isScheduled, missedRun, weekProgress, weekDots, streakStats, yearCells,
+} from './logic.js';
+
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+const app = document.getElementById('app');
+const toastEl = document.getElementById('toast');
+
+const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Monday first
+const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+const HABIT_SOFT_LIMIT = 5;
+
+const state = {
+  user: null,
+  profile: null,
+  tab: 'today',
+  loading: true,
+  goals: [],
+  habits: [],
+  checkins: new Map(), // habit id -> Set of 'YYYY-MM-DD'
+  note: '',
+  yearHabit: null,
+  groups: [],
+  members: [], // { group_id, user_id }
+  profiles: new Map(), // user id -> display name
+  otherHabits: [],
+  otherCheckins: new Map(),
+  authMode: 'signin',
+  authMessage: null,
+  booting: true,
+};
+
+// ---------- Small helpers ----------
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value == null || value === false) continue;
+    if (key === 'class') el.className = value;
+    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+    else if (value === true) el.setAttribute(key, '');
+    else el.setAttribute(key, value);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+const ICONS = {
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  today: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12l2 2 4-4"/>',
+  goals: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  year: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+  group: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+};
+
+function icon(name, size = 20, stroke = 1.75) {
+  const span = document.createElement('span');
+  span.style.display = 'contents';
+  // Static, hard-coded markup only: never user text.
+  span.innerHTML = `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  return span.firstChild;
+}
+
+let toastTimer;
+function toast(message) {
+  toastEl.textContent = message;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3500);
+}
+
+function today() {
+  return startOfDay(new Date());
+}
+
+function doneSet(habitId, source = state.checkins) {
+  return source.get(habitId) || new Set();
+}
+
+function friendly(error) {
+  const message = (error && error.message) || 'Something went wrong.';
+  if (/rate limit/i.test(message)) return 'Too many emails were sent in the last hour. Try again later.';
+  if (/Invalid login credentials/i.test(message)) return 'That email and password do not match an account.';
+  if (/Email not confirmed/i.test(message)) return 'Confirm your email first: open the link we sent you.';
+  if (/Failed to fetch|NetworkError/i.test(message)) return 'We could not reach the server. Check your connection and try again.';
+  return message;
+}
+
+function storageGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function storageSet(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch { /* storage is optional */ }
+}
+
+// Reads every row of a query, 1000 at a time (the API's page size).
+async function fetchAll(build) {
+  const rows = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await build().range(from, from + 999);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < 1000) return rows;
+  }
+}
+
+function groupCheckins(rows) {
+  const map = new Map();
+  for (const row of rows) {
+    if (!map.has(row.habit_id)) map.set(row.habit_id, new Set());
+    map.get(row.habit_id).add(row.day);
+  }
+  return map;
+}
+
+// ---------- Loading data ----------
+
+async function loadOwn() {
+  const me = state.user.id;
+  const now = today();
+  const jan1 = new Date(now.getFullYear(), 0, 1);
+  const lookback = addDays(now, -21);
+  const from = ymd(lookback < jan1 ? lookback : jan1);
+
+  const [profile, goals, habits, checkins, note] = await Promise.all([
+    sb.from('profiles').select('id, display_name').eq('id', me).maybeSingle(),
+    sb.from('goals').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
+    sb.from('habits').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
+    fetchAll(() => sb.from('checkins').select('habit_id, day').eq('user_id', me).gte('day', from).order('day')),
+    sb.from('notes').select('body').eq('user_id', me).eq('day', ymd(now)).maybeSingle(),
+  ]);
+  for (const result of [profile, goals, habits, note]) if (result.error) throw result.error;
+
+  state.profile = profile.data;
+  state.goals = goals.data;
+  state.habits = habits.data;
+  state.checkins = groupCheckins(checkins);
+  state.note = note.data ? note.data.body : '';
+  if (!state.habits.some((habit) => habit.id === state.yearHabit)) {
+    state.yearHabit = state.habits[0] ? state.habits[0].id : null;
+  }
+}
+
+async function loadGroup() {
+  const me = state.user.id;
+  const since = ymd(addDays(today(), -90));
+  const [groups, members, profiles, otherHabits, otherCheckins] = await Promise.all([
+    sb.from('groups').select('id, name, invite_code, owner_id').order('created_at'),
+    sb.from('group_members').select('group_id, user_id'),
+    sb.from('profiles').select('id, display_name'),
+    sb.from('habits').select('id, user_id, title, days, created_at').neq('user_id', me).is('archived_at', null).order('created_at'),
+    fetchAll(() => sb.from('checkins').select('habit_id, day').neq('user_id', me).gte('day', since).order('day')),
+  ]);
+  for (const result of [groups, members, profiles, otherHabits]) if (result.error) throw result.error;
+
+  state.groups = groups.data;
+  state.members = members.data;
+  state.profiles = new Map(profiles.data.map((p) => [p.id, p.display_name]));
+  state.otherHabits = otherHabits.data;
+  state.otherCheckins = groupCheckins(otherCheckins);
+}
+
+async function loadEverything() {
+  state.loading = true;
+  render();
+  try {
+    await joinPendingGroup();
+    await Promise.all([loadOwn(), loadGroup()]);
+  } catch (error) {
+    toast(friendly(error));
+  }
+  state.loading = false;
+  render();
+}
+
+async function joinPendingGroup() {
+  const code = storageGet('pendingJoin');
+  if (!code) return;
+  storageSet('pendingJoin', null);
+  const { error } = await sb.rpc('join_group', { code });
+  if (error) toast(friendly(error));
+  else {
+    state.tab = 'group';
+    toast('You joined the group.');
+  }
+}
+
+// ---------- Actions ----------
+
+async function toggleCheckin(habit, day = ymd(today())) {
+  if (!state.checkins.has(habit.id)) state.checkins.set(habit.id, new Set());
+  const set = state.checkins.get(habit.id);
+  const wasDone = set.has(day);
+  if (wasDone) set.delete(day); else set.add(day);
+  render();
+  const { error } = wasDone
+    ? await sb.from('checkins').delete().eq('habit_id', habit.id).eq('day', day)
+    : await sb.from('checkins').insert({ habit_id: habit.id, day });
+  if (error && error.code !== '23505') {
+    if (wasDone) set.add(day); else set.delete(day);
+    render();
+    toast(`We couldn't save that. ${friendly(error)}`);
+  }
+}
+
+async function saveNote(body) {
+  const text = body.trim().slice(0, 500);
+  if (text === state.note) return;
+  const day = ymd(today());
+  const { error } = text
+    ? await sb.from('notes').upsert({ user_id: state.user.id, day, body: text, updated_at: new Date().toISOString() })
+    : await sb.from('notes').delete().eq('user_id', state.user.id).eq('day', day);
+  if (error) toast(`We couldn't save your note. ${friendly(error)}`);
+  else {
+    state.note = text;
+    toast('Note saved.');
+  }
+}
+
+async function run(action, successMessage) {
+  try {
+    const result = await action();
+    if (result && result.error) throw result.error;
+    if (successMessage) toast(successMessage);
+    return true;
+  } catch (error) {
+    toast(`We couldn't save that. ${friendly(error)}`);
+    return false;
+  }
+}
+
+async function refresh() {
+  try {
+    await Promise.all([loadOwn(), loadGroup()]);
+  } catch (error) {
+    toast(friendly(error));
+  }
+  render();
+}
+
+// ---------- Dialogs ----------
+
+function openDialog(titleText, buildFields, onSubmit, extraActions = []) {
+  const errorBox = h('p', { class: 'error', hidden: true });
+  const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
+  const form = h('form', { method: 'dialog' },
+    h('h2', { class: 'card-title' }, titleText),
+    buildFields(),
+    errorBox,
+    h('div', { class: 'actions' },
+      extraActions.map((action) => h('button', {
+        class: `btn ${action.danger ? 'danger' : 'ghost'} left`,
+        type: 'button',
+        onclick: async () => { if (await action.run()) dialog.close(); },
+      }, action.label)),
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => dialog.close() }, 'Cancel'),
+      submit,
+    ),
+  );
+  const dialog = h('dialog', {}, form);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    errorBox.hidden = true;
+    try {
+      const result = await onSubmit(new FormData(form));
+      if (result && result.error) throw result.error;
+      dialog.close();
+    } catch (error) {
+      errorBox.textContent = `We couldn't save that. ${friendly(error)}`;
+      errorBox.hidden = false;
+      submit.disabled = false;
+    }
+  });
+  dialog.addEventListener('close', () => { dialog.remove(); refresh(); });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+function field(label, input, hint) {
+  const id = `f-${Math.random().toString(36).slice(2, 9)}`;
+  input.id = id;
+  return h('div', { class: 'field' }, h('label', { for: id }, label), input, hint && h('p', { class: 'hint' }, hint));
+}
+
+function goalDialog(goal) {
+  openDialog(goal ? 'Edit goal' : 'Add a goal', () => [
+    field('Goal', h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: goal ? goal.title : '', placeholder: 'Run a half marathon' })),
+    field('Area (optional)', h('input', { class: 'input', name: 'category', maxlength: 30, value: goal && goal.category ? goal.category : '', placeholder: 'Health' })),
+    h('div', { class: 'row' },
+      h('div', { class: 'grow' }, field('Target number (optional)', h('input', { class: 'input', name: 'target', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: goal && goal.target_value != null ? goal.target_value : '', placeholder: '21' }))),
+      h('div', { class: 'grow' }, field('Unit', h('input', { class: 'input', name: 'unit', maxlength: 20, value: goal && goal.unit ? goal.unit : '', placeholder: 'km' }))),
+    ),
+    goal && field('Progress so far', h('input', { class: 'input', name: 'current', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: goal.current_value })),
+    h('p', { class: 'hint' }, 'Goals and their numbers are always private to you.'),
+  ], (data) => {
+    const target = parseFloat(data.get('target'));
+    const current = parseFloat(data.get('current'));
+    const row = {
+      title: data.get('title').trim(),
+      category: data.get('category').trim() || null,
+      target_value: target > 0 ? target : null,
+      unit: data.get('unit').trim() || null,
+    };
+    if (goal) {
+      row.current_value = current >= 0 ? current : 0;
+      return sb.from('goals').update(row).eq('id', goal.id);
+    }
+    return sb.from('goals').insert(row);
+  }, goal ? [{
+    label: 'Archive goal',
+    danger: true,
+    run: () => confirm('Archive this goal? Its habits are kept.') && run(() => sb.from('goals').update({ archived_at: new Date().toISOString() }).eq('id', goal.id), 'Goal archived.'),
+  }] : []);
+}
+
+function habitDialog(habit, goalId) {
+  const selectedGoal = habit ? habit.goal_id : goalId;
+  const days = habit ? habit.days : [0, 1, 2, 3, 4, 5, 6];
+  const overLimit = !habit && state.habits.length >= HABIT_SOFT_LIMIT;
+  openDialog(habit ? 'Edit habit' : 'Add a habit', () => [
+    overLimit && h('p', { class: 'notice' }, `You already have ${state.habits.length} active habits. A short list is easier to keep up.`),
+    field('Habit', h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: habit ? habit.title : '', placeholder: 'Run 20 minutes' }), 'Keep it small enough to do on a bad day.'),
+    field('When will you do it?', h('input', { class: 'input', name: 'cue', maxlength: 120, value: habit && habit.cue ? habit.cue : '', placeholder: 'After morning coffee' })),
+    field('Goal', h('select', { class: 'input', name: 'goal' },
+      h('option', { value: '' }, 'No goal'),
+      state.goals.map((goal) => h('option', { value: goal.id, selected: goal.id === selectedGoal }, goal.title)),
+    )),
+    h('div', { class: 'field' },
+      h('span', { class: 'legend' }, 'Days'),
+      h('div', { class: 'days', role: 'group', 'aria-label': 'Days of the week' },
+        WEEK_ORDER.map((day) => h('label', {},
+          h('input', { type: 'checkbox', name: 'days', value: day, checked: days.includes(day), 'aria-label': DAY_NAMES[day] }),
+          DAY_LETTERS[day],
+        )),
+      ),
+    ),
+    h('label', { class: 'check' },
+      h('input', { type: 'checkbox', name: 'shared', checked: habit ? habit.shared : false }),
+      h('span', {}, h('span', { class: 'strong' }, 'Share with my group'), h('span', { class: 'hint' }, 'Group members see the habit name, check-marks and streak. Never your notes or goals.')),
+    ),
+  ], (data) => {
+    const picked = data.getAll('days').map(Number);
+    if (!picked.length) throw new Error('Pick at least one day.');
+    const row = {
+      title: data.get('title').trim(),
+      cue: data.get('cue').trim() || null,
+      goal_id: data.get('goal') || null,
+      days: picked,
+      shared: data.get('shared') === 'on',
+    };
+    return habit ? sb.from('habits').update(row).eq('id', habit.id) : sb.from('habits').insert(row);
+  }, habit ? [{
+    label: 'Archive habit',
+    danger: true,
+    run: () => confirm('Archive this habit? Its history is kept.') && run(() => sb.from('habits').update({ archived_at: new Date().toISOString() }).eq('id', habit.id), 'Habit archived.'),
+  }] : []);
+}
+
+function nameDialog() {
+  openDialog('Your name', () => [
+    field('Name shown to your group', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: state.profile ? state.profile.display_name : '' })),
+  ], (data) => sb.from('profiles').update({ display_name: data.get('name').trim() }).eq('id', state.user.id));
+}
+
+// ---------- Screens ----------
+
+function emptyState(text, buttonLabel, onClick) {
+  return h('div', { class: 'empty' },
+    h('p', { class: 'muted' }, text),
+    buttonLabel && h('button', { class: 'btn primary', type: 'button', onclick: onClick }, buttonLabel),
+  );
+}
+
+function todayScreen() {
+  const now = today();
+  const todays = state.habits.filter((habit) => isScheduled(habit, now));
+  const key = ymd(now);
+  const doneCount = todays.filter((habit) => doneSet(habit.id).has(key)).length;
+  const dateLabel = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+  const monday = mondayOf(now);
+  const week = WEEK_ORDER.map((dow, i) => {
+    const day = addDays(monday, i);
+    const dayKey = ymd(day);
+    const planned = state.habits.filter((habit) => isScheduled(habit, day) || doneSet(habit.id).has(dayKey));
+    const done = planned.filter((habit) => doneSet(habit.id).has(dayKey)).length;
+    const isToday = day.getTime() === now.getTime();
+    const isPast = day < now;
+    let cls = 'c';
+    if (isToday) cls += ' now';
+    else if (isPast && planned.length && done === planned.length) cls += ' full';
+    else if (isPast && done > 0) cls += ' part';
+    return h('div', {},
+      h('span', { class: `d${isToday ? ' now' : ''}` }, DAY_LETTERS[dow]),
+      h('span', { class: cls, 'aria-label': `${DAY_NAMES[dow]}: ${isPast || isToday ? `${done} of ${planned.length} done` : 'not yet'}` }, isPast || isToday ? done : ''),
+    );
+  });
+
+  const noteInput = h('input', {
+    class: 'input', id: 'note', type: 'text', maxlength: 500, value: state.note,
+    placeholder: 'What helped, or what got in the way?',
+    onchange: (event) => saveNote(event.target.value),
+  });
+
+  return h('main', { class: 'screen' },
+    h('div', { class: 'head' },
+      h('div', {},
+        h('p', { class: 'label' }, `${dateLabel} · Week ${isoWeek(now)}`),
+        h('h1', { class: 'title' }, 'Today'),
+      ),
+      todays.length ? h('p', { class: 'count' }, h('b', {}, doneCount), h('span', { class: 'muted' }, `of ${todays.length} done`)) : null,
+    ),
+    todays.length > 0 && todays.length <= 8 && h('div', { class: 'segments', role: 'img', 'aria-label': `${doneCount} of ${todays.length} habits done today` },
+      todays.map((_, i) => h('span', { class: i < doneCount ? 'on' : '' })),
+    ),
+    h('section', { class: 'stack' },
+      h('h2', { class: 'label' }, 'Habits'),
+      !state.habits.length && emptyState('No habits yet. Start with one goal and one small habit.', 'Set up a goal', () => { state.tab = 'goals'; render(); }),
+      state.habits.length > 0 && !todays.length && h('p', { class: 'muted' }, 'Nothing is scheduled for today.'),
+      todays.map((habit) => {
+        const done = doneSet(habit.id).has(key);
+        const missed = done ? 0 : missedRun(habit, doneSet(habit.id), now);
+        return h('button', { class: 'habit', type: 'button', 'aria-pressed': String(done), onclick: () => toggleCheckin(habit) },
+          h('span', { class: 'box' }, icon('check', 16, 2.5)),
+          h('span', { class: 'grow' },
+            h('span', { class: 'name' }, habit.title),
+            habit.cue && h('span', { class: 'cue' }, habit.cue),
+          ),
+          missed > 0 && h('span', { class: 'badge warning' }, `Missed ${missed} ${missed === 1 ? 'day' : 'days'}`),
+        );
+      }),
+    ),
+    state.habits.length > 0 && h('section', { class: 'stack' },
+      h('h2', { class: 'label' }, 'This week'),
+      h('div', { class: 'week' }, week),
+    ),
+    h('div', { class: 'field' },
+      h('label', { for: 'note' }, 'One line about today'),
+      noteInput,
+    ),
+  );
+}
+
+function habitLine(habit) {
+  const progress = weekProgress(habit, doneSet(habit.id), today());
+  return h('button', { class: 'line', type: 'button', onclick: () => habitDialog(habit), 'aria-label': `Edit habit: ${habit.title}` },
+    h('span', { class: 'name' }, habit.title),
+    h('span', { class: 'row', style: 'gap: 8px' },
+      habit.shared && h('span', { class: 'badge shared' }, 'Shared'),
+      h('span', { class: 'meta' }, `${progress.done} of ${progress.planned} this week`),
+    ),
+  );
+}
+
+function goalsScreen() {
+  const goalIds = new Set(state.goals.map((goal) => goal.id));
+  const loose = state.habits.filter((habit) => !goalIds.has(habit.goal_id));
+  const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+  return h('main', { class: 'screen' },
+    h('div', {},
+      h('p', { class: 'label' }, `${count(state.goals.length, 'goal')} · ${count(state.habits.length, 'habit')}`),
+      h('h1', { class: 'title' }, `${today().getFullYear()} goals`),
+    ),
+    !state.goals.length && !state.habits.length && emptyState('Pick one goal for the year, then add a small habit that moves it forward.'),
+    h('div', { class: 'stack-lg' },
+      state.goals.map((goal) => {
+        const habits = state.habits.filter((habit) => habit.goal_id === goal.id);
+        const hasTarget = goal.target_value != null;
+        const percent = hasTarget ? Math.min(100, Math.round((goal.current_value / goal.target_value) * 100)) : 0;
+        const unit = goal.unit ? ` ${goal.unit}` : '';
+        return h('section', { class: 'card' },
+          h('div', {},
+            goal.category && h('p', { class: 'label green' }, goal.category),
+            h('h2', { class: 'card-title' }, goal.title),
+          ),
+          hasTarget && h('div', { class: 'progress' },
+            h('div', { class: 'bar', role: 'img', 'aria-label': `${percent}% of the way` }, h('i', { style: `width: ${percent}%` })),
+            h('span', { class: 'small strong' }, `${Number(goal.current_value)} of ${Number(goal.target_value)}${unit}`),
+          ),
+          h('hr', { class: 'divider' }),
+          h('div', {},
+            habits.map(habitLine),
+            !habits.length && h('p', { class: 'small muted' }, 'No habits linked to this goal yet.'),
+          ),
+          h('div', { class: 'row between' },
+            h('button', { class: 'btn ghost small', type: 'button', onclick: () => habitDialog(null, goal.id) }, icon('plus', 18), 'Add habit'),
+            h('button', { class: 'btn ghost small', type: 'button', onclick: () => goalDialog(goal) }, hasTarget ? 'Update goal' : 'Edit goal'),
+          ),
+        );
+      }),
+      loose.length > 0 && h('section', { class: 'card' },
+        h('h2', { class: 'card-title' }, 'Other habits'),
+        h('div', {}, loose.map(habitLine)),
+      ),
+    ),
+    h('div', { class: 'stack' },
+      h('button', { class: 'btn primary block', type: 'button', onclick: () => goalDialog(null) }, icon('plus'), 'Add a goal'),
+      h('button', { class: 'btn ghost block', type: 'button', onclick: () => habitDialog(null, null) }, 'Add a habit without a goal'),
+    ),
+  );
+}
+
+function yearScreen() {
+  const now = today();
+  const year = now.getFullYear();
+  const habit = state.habits.find((item) => item.id === state.yearHabit);
+  const head = h('div', {},
+    h('p', { class: 'label' }, `Day ${dayOfYear(now)} of ${daysInYear(year)}`),
+    h('h1', { class: 'title' }, String(year)),
+  );
+  if (!habit) {
+    return h('main', { class: 'screen' }, head,
+      emptyState('Your year fills in here, one square per day, once you have a habit.', 'Set up a goal', () => { state.tab = 'goals'; render(); }));
+  }
+  const done = doneSet(habit.id);
+  const stats = streakStats(habit, done, new Date(year, 0, 1), now);
+  const rows = yearCells(habit, done, year, now);
+  const cells = [h('span', {})];
+  MONTHS.forEach((letter, m) => cells.push(h('span', { class: `m${m === now.getMonth() ? ' now' : ''}` }, letter)));
+  rows.forEach((row, i) => {
+    const d = i + 1;
+    cells.push(h('span', { class: 'n' }, d === 1 || d % 5 === 0 ? d : ''));
+    row.forEach((cell) => cells.push(h('span', { class: cell === 'none' ? '' : `c ${cell}` })));
+  });
+
+  return h('main', { class: 'screen' },
+    head,
+    h('div', { class: 'chips' },
+      state.habits.map((item) => h('button', {
+        class: 'chip', type: 'button', 'aria-pressed': String(item.id === habit.id),
+        onclick: () => { state.yearHabit = item.id; render(); },
+      }, item.title)),
+    ),
+    h('p', { class: 'stats' },
+      h('span', {}, stats.rate == null ? 'No days counted yet' : [h('b', { class: 'big' }, `${stats.rate}%`), ' of days']),
+      h('span', {}, 'Best streak ', h('b', {}, `${stats.best} ${stats.best === 1 ? 'day' : 'days'}`)),
+    ),
+    h('div', { class: 'card', style: 'padding: 12px 12px 12px 8px' },
+      h('div', { class: 'year', role: 'img', 'aria-label': `One square per day of ${year} for ${habit.title}: ${stats.done} done of ${stats.total} counted` }, cells),
+    ),
+    h('div', { class: 'legend' },
+      h('span', {}, h('i', { class: 'c done' }), 'Done'),
+      h('span', {}, h('i', { class: 'c missed' }), 'Missed'),
+      h('span', {}, h('i', { class: 'c today' }), 'Today'),
+      h('span', {}, h('i', { class: 'c ahead' }), 'Not planned or ahead'),
+    ),
+  );
+}
+
+function inviteLink(group) {
+  return `${location.origin}${location.pathname}?join=${group.invite_code}`;
+}
+
+async function copyInvite(group) {
+  const link = inviteLink(group);
+  try {
+    if (navigator.share) await navigator.share({ title: `Join ${group.name}`, text: `Join my habit group "${group.name}"`, url: link });
+    else {
+      await navigator.clipboard.writeText(link);
+      toast('Invite link copied.');
+    }
+  } catch (error) {
+    if (error && error.name !== 'AbortError') prompt('Copy this invite link:', link);
+  }
+}
+
+function groupScreen() {
+  const me = state.user.id;
+  const now = today();
+  const since = addDays(now, -90);
+
+  const createForm = h('form', {
+    class: 'stack',
+    onsubmit: async (event) => {
+      event.preventDefault();
+      const name = new FormData(event.target).get('name').trim();
+      if (name && await run(() => sb.from('groups').insert({ name }), 'Group created.')) refresh();
+    },
+  },
+    field('Start a group', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, placeholder: 'Group name' })),
+    h('button', { class: 'btn secondary', type: 'submit' }, 'Create group'),
+  );
+  const joinForm = h('form', {
+    class: 'stack',
+    onsubmit: async (event) => {
+      event.preventDefault();
+      const code = new FormData(event.target).get('code').trim();
+      if (code && await run(() => sb.rpc('join_group', { code }), 'You joined the group.')) refresh();
+    },
+  },
+    field('Join with an invite code', h('input', { class: 'input code', name: 'code', required: true, maxlength: 40, autocapitalize: 'none', autocomplete: 'off', placeholder: 'Invite code' })),
+    h('button', { class: 'btn secondary', type: 'submit' }, 'Join group'),
+  );
+
+  const groupCards = state.groups.map((group) => {
+    const memberIds = state.members.filter((m) => m.group_id === group.id).map((m) => m.user_id);
+    const others = memberIds.filter((id) => id !== me);
+    return h('section', { class: 'card' },
+      h('div', { class: 'row between' },
+        h('div', { class: 'grow' },
+          h('p', { class: 'label green' }, `${memberIds.length} ${memberIds.length === 1 ? 'member' : 'members'}`),
+          h('h2', { class: 'card-title' }, group.name),
+        ),
+        h('button', { class: 'btn secondary small', type: 'button', onclick: () => copyInvite(group) }, 'Invite'),
+      ),
+      h('p', { class: 'small muted' }, 'Invite code: ', h('span', { class: 'code' }, group.invite_code)),
+      h('hr', { class: 'divider' }),
+      !others.length && h('p', { class: 'small muted' }, 'No one else has joined yet. Send the invite link to get started.'),
+      others.map((id) => {
+        const habits = state.otherHabits.filter((habit) => habit.user_id === id);
+        return h('div', { class: 'member' },
+          h('p', { class: 'heading-sm' }, state.profiles.get(id) || 'Member'),
+          !habits.length && h('p', { class: 'small muted' }, 'Nothing shared yet.'),
+          habits.map((habit) => {
+            const done = doneSet(habit.id, state.otherCheckins);
+            const dots = weekDots(habit, done, now);
+            const streak = streakStats(habit, done, since, now).current;
+            const doneCount = dots.filter((dot) => dot === 'done').length;
+            return h('div', { class: 'shared-habit' },
+              h('div', { class: 'grow' },
+                h('p', { style: 'overflow-wrap: anywhere' }, habit.title),
+                h('p', { class: 'small muted' }, streak > 0 ? `${streak}-day streak` : 'No streak yet'),
+              ),
+              h('div', { class: 'dots', role: 'img', 'aria-label': `${doneCount} done this week` }, dots.map((dot) => h('i', { class: dot }))),
+            );
+          }),
+        );
+      }),
+      h('div', { class: 'row between' },
+        h('span', {}),
+        h('button', {
+          class: 'btn danger small', type: 'button',
+          onclick: async () => {
+            const isOwner = group.owner_id === me;
+            const message = isOwner ? 'Delete this group for everyone?' : 'Leave this group?';
+            if (!confirm(message)) return;
+            const action = isOwner
+              ? () => sb.from('groups').delete().eq('id', group.id)
+              : () => sb.from('group_members').delete().eq('group_id', group.id).eq('user_id', me);
+            if (await run(action, isOwner ? 'Group deleted.' : 'You left the group.')) refresh();
+          },
+        }, group.owner_id === me ? 'Delete group' : 'Leave group'),
+      ),
+    );
+  });
+
+  const sharing = state.habits.length > 0 && h('section', { class: 'card' },
+    h('div', {},
+      h('h2', { class: 'card-title' }, 'What you share'),
+      h('p', { class: 'small muted' }, 'Group members see the habit name, check-marks and streak. Notes and goals stay private.'),
+    ),
+    h('div', {},
+      state.habits.map((habit) => h('label', { class: 'check' },
+        h('input', {
+          type: 'checkbox', checked: habit.shared,
+          onchange: async (event) => {
+            const shared = event.target.checked;
+            if (await run(() => sb.from('habits').update({ shared }).eq('id', habit.id))) habit.shared = shared;
+            else event.target.checked = !shared;
+          },
+        }),
+        h('span', { style: 'overflow-wrap: anywhere' }, habit.title),
+      )),
+    ),
+  );
+
+  return h('main', { class: 'screen' },
+    h('div', {},
+      h('p', { class: 'label' }, 'Private by default'),
+      h('h1', { class: 'title' }, 'Group'),
+    ),
+    !state.groups.length && h('p', { class: 'muted' }, 'Share progress with people you invite. Nothing is visible to anyone until you join a group and switch sharing on for a habit.'),
+    h('div', { class: 'stack-lg' }, groupCards, sharing),
+    h('section', { class: 'card' }, createForm, h('hr', { class: 'divider' }), joinForm),
+    h('section', { class: 'card' },
+      h('div', { class: 'row between' },
+        h('div', { class: 'grow' },
+          h('p', { class: 'label' }, 'Signed in as'),
+          h('p', { class: 'strong', style: 'overflow-wrap: anywhere' }, state.profile ? state.profile.display_name : ''),
+          h('p', { class: 'small muted', style: 'overflow-wrap: anywhere' }, state.user.email || ''),
+        ),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: nameDialog }, 'Edit name'),
+      ),
+      h('button', { class: 'btn secondary', type: 'button', onclick: () => sb.auth.signOut() }, 'Sign out'),
+    ),
+  );
+}
+
+function authScreen() {
+  const creating = state.authMode === 'signup';
+  const submit = h('button', { class: 'btn primary block', type: 'submit' }, creating ? 'Create account' : 'Sign in');
+  const errorBox = h('p', { class: 'error', hidden: true });
+  const form = h('form', {
+    class: 'stack-lg',
+    onsubmit: async (event) => {
+      event.preventDefault();
+      const data = new FormData(event.target);
+      const email = data.get('email').trim();
+      const password = data.get('password');
+      submit.disabled = true;
+      errorBox.hidden = true;
+      state.authMessage = null;
+      let result;
+      try {
+        if (creating) {
+          result = await sb.auth.signUp({
+            email, password,
+            options: { data: { display_name: data.get('name').trim() }, emailRedirectTo: `${location.origin}${location.pathname}` },
+          });
+          if (!result.error && !result.data.session) {
+            state.authMessage = `Check ${email} for a link to confirm your account, then sign in.`;
+            state.authMode = 'signin';
+            render();
+            return;
+          }
+        } else {
+          result = await sb.auth.signInWithPassword({ email, password });
+        }
+      } catch (error) {
+        result = { error };
+      }
+      if (result.error) {
+        // Show the problem in place so the person does not have to retype anything.
+        errorBox.textContent = friendly(result.error);
+        errorBox.hidden = false;
+        submit.disabled = false;
+      }
+    },
+  },
+    creating && field('Your name', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, autocomplete: 'name' })),
+    field('Email', h('input', { class: 'input', name: 'email', type: 'email', required: true, autocomplete: 'email' })),
+    field('Password', h('input', { class: 'input', name: 'password', type: 'password', required: true, minlength: 8, autocomplete: creating ? 'new-password' : 'current-password' }), creating && 'At least 8 characters.'),
+    errorBox,
+    state.authMessage && h('p', { class: 'notice' }, state.authMessage),
+    submit,
+  );
+  const pick = (mode) => () => { state.authMode = mode; state.authMessage = null; render(); };
+
+  return h('main', { class: 'screen auth' },
+    h('img', { class: 'mark', src: 'icon.svg', alt: '' }),
+    h('div', {},
+      h('h1', { class: 'title' }, 'Habit journal'),
+      h('p', { class: 'muted' }, 'Set your goals for the year and check in on the small habits that get you there.'),
+    ),
+    storageGet('pendingJoin') && h('p', { class: 'notice' }, 'You were invited to a group. Sign in or create an account to join it.'),
+    h('div', { class: 'switch', role: 'group', 'aria-label': 'Sign in or create an account' },
+      h('button', { type: 'button', 'aria-pressed': String(!creating), onclick: pick('signin') }, 'Sign in'),
+      h('button', { type: 'button', 'aria-pressed': String(creating), onclick: pick('signup') }, 'Create account'),
+    ),
+    form,
+  );
+}
+
+// ---------- Shell ----------
+
+const TABS = [
+  ['today', 'Today', todayScreen],
+  ['goals', 'Goals', goalsScreen],
+  ['year', 'Year', yearScreen],
+  ['group', 'Group', groupScreen],
+];
+
+function render() {
+  if (document.querySelector('dialog[open]')) return; // do not redraw under an open form
+  if (state.booting) return; // keep the loading line until we know whether someone is signed in
+  if (!state.user) {
+    app.replaceChildren(authScreen());
+    return;
+  }
+  if (state.loading) {
+    app.replaceChildren(h('p', { class: 'loading' }, 'Loading your journal…'));
+    return;
+  }
+  const current = TABS.find(([id]) => id === state.tab) || TABS[0];
+  app.replaceChildren(
+    current[2](),
+    h('nav', { class: 'tabs', 'aria-label': 'Main' },
+      TABS.map(([id, label]) => h('button', {
+        class: 'tab', type: 'button', 'aria-current': id === current[0] ? 'page' : null,
+        onclick: () => { state.tab = id; render(); window.scrollTo(0, 0); },
+      }, icon(id), label)),
+    ),
+  );
+}
+
+function setUser(user) {
+  const previous = state.user ? state.user.id : null;
+  const next = user ? user.id : null;
+  state.user = user || null;
+  if (previous === next) {
+    if (!next) render();
+    return;
+  }
+  if (next) loadEverything();
+  else {
+    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), note: '', groups: [], members: [], otherHabits: [], otherCheckins: new Map(), tab: 'today', loading: true });
+    render();
+  }
+}
+
+// An invite link looks like ?join=<code>. Remember the code until the person is signed in.
+const joinCode = new URLSearchParams(location.search).get('join');
+if (joinCode) {
+  storageSet('pendingJoin', joinCode);
+  history.replaceState(null, '', location.pathname);
+}
+
+sb.auth.onAuthStateChange((_event, session) => {
+  // Defer so no other Supabase call runs inside the auth callback.
+  setTimeout(() => {
+    state.booting = false;
+    setUser(session ? session.user : null);
+  }, 0);
+});
+
+// Roll over to the new day when the app comes back to the foreground.
+let shownDay = ymd(today());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !state.user) return;
+  const nowDay = ymd(today());
+  if (nowDay !== shownDay) {
+    shownDay = nowDay;
+    refresh();
+  }
+});
+
+render();

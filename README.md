@@ -1,0 +1,49 @@
+# Habit journal
+
+A small personal tracking app in the spirit of a bullet journal: set goals for the year, break them into small daily habits, check in each day, and see the year fill in. Several people can use it, each with their own account, and share selected habits with a group.
+
+## What is in it
+
+- **Today**: the day's habits as a one-tap checklist, a "missed" warning so you never miss twice, a week strip, and a one-line note.
+- **Goals**: yearly goals with an optional number target, and the habits that feed each one.
+- **Year**: one square per day for each habit, with completion rate and best streak.
+- **Group**: create a group or join one by invite link. Members see only the habits you mark as shared: the name, check-marks and streak. Goals and notes are never shared.
+
+## How it is built
+
+- Plain HTML, CSS and JavaScript. There is no build step: the files in this folder are the app.
+- [Supabase](https://supabase.com) handles sign-in and stores the data (project `habit-journal`).
+- Every table uses row-level security, so each person can only read and change their own data, plus the shared habits of people in their groups. The rules are in `supabase/migrations/0001_initial_schema.sql`.
+- `config.js` holds the Supabase address and publishable key. That key is designed to be public; the security rules above are what protect the data.
+
+| File | Purpose |
+| --- | --- |
+| `index.html` | Page shell |
+| `styles.css` | Look and layout (CondoGenie brand colours and type) |
+| `app.js` | Screens, forms and talking to Supabase |
+| `logic.js` | Date, streak and progress calculations |
+| `config.js` | Supabase connection details |
+| `supabase/migrations/` | Database tables and privacy rules |
+
+## Publishing on GitHub Pages
+
+1. In the repository, open **Settings → Pages**.
+2. Under **Build and deployment**, choose **Deploy from a branch**, then branch `main` and folder `/ (root)`.
+3. The app appears at `https://<your-username>.github.io/habits/` after a minute or two.
+
+## Supabase settings to check
+
+In the Supabase dashboard for the `habit-journal` project, under **Authentication**:
+
+1. **URL configuration**: set the Site URL to the address of the published app, and add the same address under Redirect URLs. Confirmation emails link back to it.
+2. **Email**: Supabase's built-in email sender is for testing only. It sends very few emails per hour and only to addresses on the project's team. Before inviting other people, either connect your own email sender (custom SMTP) or turn off "Confirm email" so new accounts work without a confirmation message.
+
+## Running it locally
+
+Serve the folder with any static web server, for example:
+
+```
+python3 -m http.server 8000
+```
+
+Then open `http://localhost:8000`.
