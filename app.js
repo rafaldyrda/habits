@@ -350,6 +350,7 @@ function habitMenu(habit, day) {
 
 function goalDialog(goal) {
   openDialog(goal ? 'Edit goal' : 'Add a goal', () => [
+    !goal && h('p', { class: 'muted' }, 'A goal is where you want to be by the end of the year. You do not check off a goal itself. You add small habits to it, and checking those off each day is what moves you toward it.'),
     field('Goal', h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: goal ? goal.title : '', placeholder: 'Run a half marathon' })),
     field('Area (optional)', h('input', { class: 'input', name: 'category', maxlength: 30, value: goal && goal.category ? goal.category : '', placeholder: 'Health' })),
     h('div', { class: 'row' },
@@ -388,6 +389,7 @@ function habitDialog(habit, goalId) {
   const days = habit ? habit.days : [0, 1, 2, 3, 4, 5, 6];
   const overLimit = !habit && state.habits.length >= HABIT_SOFT_LIMIT;
   openDialog(habit ? 'Edit habit' : 'Add a habit', () => [
+    !habit && h('p', { class: 'muted' }, 'A habit is a small action you repeat. It appears on the Today screen on the days you pick, and you tap it there to check it off. Link it to a goal to see the two together.'),
     overLimit && h('p', { class: 'notice' }, `You already have ${state.habits.length} active habits. A short list is easier to keep up.`),
     field('Habit', h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: habit ? habit.title : '', placeholder: 'Run 20 minutes' }), 'Keep it small enough to do on a bad day.'),
     field('When will you do it?', h('input', { class: 'input', name: 'cue', maxlength: 120, value: habit && habit.cue ? habit.cue : '', placeholder: 'After morning coffee' })),
