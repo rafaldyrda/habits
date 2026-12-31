@@ -174,19 +174,21 @@ async function loadOwn() {
   const now = today();
   // The whole history is loaded, so past years stay visible and streaks carry over New Year.
 
-  const [profile, goals, habits, checkins, notes, reviews, referrals] = await Promise.all([
-    sb.from('profiles').select('id, display_name, share_progress, avatar_path, invite_code').eq('id', me).maybeSingle(),
+  const [profile, goals, habits, checkins, notes, reviews, referrals, myCode] = await Promise.all([
+    sb.from('profiles').select('id, display_name, share_progress, avatar_path').eq('id', me).maybeSingle(),
     sb.from('goals').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     sb.from('habits').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     fetchAll(() => sb.from('checkins').select('habit_id, day, status, amount').eq('user_id', me).order('day').order('habit_id')),
     sb.from('notes').select('day, body').eq('user_id', me),
     sb.from('reviews').select('week_start, worked, blocked, next_change').eq('user_id', me).order('week_start'),
     sb.rpc('my_referrals'),
+    sb.rpc('my_invite_code'),
   ]);
-  for (const result of [profile, goals, habits, notes, reviews, referrals]) if (result.error) throw result.error;
+  for (const result of [profile, goals, habits, notes, reviews, referrals, myCode]) if (result.error) throw result.error;
   state.referrals = referrals.data || [];
 
-  state.profile = profile.data;
+  // The invite code is read on its own: group mates can see a profile's name and photo, never its code.
+  state.profile = profile.data && { ...profile.data, invite_code: typeof myCode.data === 'string' ? myCode.data : '' };
   state.goals = goals.data;
   state.habits = habits.data;
   state.checkins = groupCheckins(checkins, 'done');
