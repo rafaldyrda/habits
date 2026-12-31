@@ -1,11 +1,11 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612312045';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612312048';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202612312045';
+} from './logic.js?v=202612312048';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -1851,7 +1851,7 @@ function groupScreen() {
         type: 'checkbox', checked: sharing,
         onchange: async (event) => {
           const share = event.target.checked;
-          if (await run(() => sb.from('profiles').update({ share_progress: share }).eq('id', me), share ? 'Your progress is now shared.' : 'Your progress is now private.')) refresh();
+          if (await run(() => sb.rpc('set_sharing', { p_share: share, p_today: ymd(today()) }), share ? 'Your progress is now shared.' : 'Your progress is now private.')) refresh();
           else event.target.checked = !share;
         },
       }),

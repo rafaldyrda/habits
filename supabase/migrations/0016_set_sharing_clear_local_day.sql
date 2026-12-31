@@ -1,0 +1,2 @@
+-- Applied as its own step on the live database: set_sharing() always sets or clears the local day.
+-- The function body is the one in 0015.
