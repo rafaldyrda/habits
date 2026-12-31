@@ -847,6 +847,10 @@ function goalsScreen() {
       h('p', { class: 'label' }, `${count(state.goals.length, 'goal')} · ${count(state.habits.length, 'habit')}`),
       h('h1', { class: 'title' }, `${today().getFullYear()} goals`),
     ),
+    h('div', { class: 'stack' },
+      h('button', { class: 'btn primary block', type: 'button', onclick: () => goalDialog(null) }, icon('plus'), 'Add a goal'),
+      h('button', { class: 'btn secondary block', type: 'button', onclick: () => habitDialog(null, null) }, icon('plus'), 'Add a habit without a goal'),
+    ),
     !state.goals.length && !state.habits.length && emptyState('Pick one goal for the year, then add a small habit that moves it forward.'),
     h('div', { class: 'stack-lg' },
       areaGroups.map((group) => [
@@ -858,10 +862,6 @@ function goalsScreen() {
         h('h2', { class: 'card-title' }, 'Other habits'),
         h('div', {}, loose.map(habitLine)),
       ),
-    ),
-    h('div', { class: 'stack' },
-      h('button', { class: 'btn primary block', type: 'button', onclick: () => goalDialog(null) }, icon('plus'), 'Add a goal'),
-      h('button', { class: 'btn ghost block', type: 'button', onclick: () => habitDialog(null, null) }, 'Add a habit without a goal'),
     ),
   );
 }
