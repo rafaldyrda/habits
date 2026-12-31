@@ -36,6 +36,7 @@ const state = {
   nameIdeas: 0, // which group name ideas are showing
   calendarView: 'month', // the Year tab opens on the current month
   monthOffset: 0, // 0 = this month, -1 = last month
+  yearOffset: 0, // 0 = this year, -1 = last year
   groups: [],
   members: [], // { group_id, user_id }
   profiles: new Map(), // user id -> nickname
@@ -171,17 +172,15 @@ function groupCheckins(rows, status) {
 async function loadOwn() {
   const me = state.user.id;
   const now = today();
-  const jan1 = new Date(now.getFullYear(), 0, 1);
-  const lookback = new Date(now.getFullYear(), now.getMonth() - 1, 1); // all of last month
-  const from = ymd(lookback < jan1 ? lookback : jan1);
+  // The whole history is loaded, so past years stay visible and streaks carry over New Year.
 
   const [profile, goals, habits, checkins, notes, reviews, referrals] = await Promise.all([
     sb.from('profiles').select('id, display_name, share_progress, avatar_path, invite_code').eq('id', me).maybeSingle(),
     sb.from('goals').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     sb.from('habits').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
-    fetchAll(() => sb.from('checkins').select('habit_id, day, status, amount').eq('user_id', me).gte('day', from).order('day')),
-    sb.from('notes').select('day, body').eq('user_id', me).gte('day', from),
-    sb.from('reviews').select('week_start, worked, blocked, next_change').eq('user_id', me).gte('week_start', from).order('week_start'),
+    fetchAll(() => sb.from('checkins').select('habit_id, day, status, amount').eq('user_id', me).order('day').order('habit_id')),
+    sb.from('notes').select('day, body').eq('user_id', me),
+    sb.from('reviews').select('week_start, worked, blocked, next_change').eq('user_id', me).order('week_start'),
     sb.rpc('my_referrals'),
   ]);
   for (const result of [profile, goals, habits, notes, reviews, referrals]) if (result.error) throw result.error;
@@ -200,7 +199,9 @@ async function loadOwn() {
   }
   state.notes = new Map(notes.data.map((row) => [row.day, row.body]));
   state.reviews = new Map(reviews.data.map((row) => [row.week_start, row]));
-  state.loadedFrom = from;
+  // Days can be browsed back to the first habit's start.
+  const firstStart = habits.data.map(habitStart).sort((x, y) => x - y)[0];
+  state.loadedFrom = ymd(firstStart && firstStart < now ? firstStart : now);
   if (state.yearHabit !== 'all' && !state.habits.some((habit) => habit.id === state.yearHabit)) {
     state.yearHabit = state.habits.length ? 'all' : null;
   }
@@ -1214,7 +1215,7 @@ function goalsScreen() {
   return h('main', { class: 'screen' },
     h('div', {},
       h('p', { class: 'label' }, `${count(state.goals.length, 'goal')} · ${count(state.habits.length, 'habit')}`),
-      h('h1', { class: 'title' }, `${today().getFullYear()} goals`),
+      h('h1', { class: 'title' }, 'Your goals'),
     ),
     h('div', { class: 'stack' },
       h('button', { class: 'btn primary block', type: 'button', onclick: () => goalDialog(null) }, icon('plus'), 'Add a goal'),
@@ -1383,8 +1384,6 @@ function monthView(first, now) {
 
 function yearScreen() {
   const now = today();
-  const year = now.getFullYear();
-  const jan1 = new Date(year, 0, 1);
   const all = state.yearHabit === 'all';
   const habit = all ? null : state.habits.find((item) => item.id === state.yearHabit);
   const monthly = state.calendarView === 'month';
@@ -1395,15 +1394,27 @@ function yearScreen() {
   const shown = new Date(now.getFullYear(), now.getMonth() + state.monthOffset, 1);
   const monthName = shown.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   const move = (step) => () => { state.monthOffset += step; render(); };
+  // The Year view can go back to the year of the first habit.
+  const minYear = earliest.getFullYear() - now.getFullYear();
+  if (state.yearOffset > 0 || state.yearOffset < minYear) state.yearOffset = 0;
+  const year = now.getFullYear() + state.yearOffset;
+  const thisYear = state.yearOffset === 0;
+  const jan1 = new Date(year, 0, 1);
+  const yearEnd = thisYear ? now : new Date(year, 11, 31);
+  const moveYear = (step) => () => { state.yearOffset += step; render(); };
   const head = h('div', { class: 'stack' },
     h('div', { class: 'row between' },
       h('div', { class: 'grow' },
-        h('p', { class: 'label' }, `Day ${dayOfYear(now)} of ${daysInYear(year)}`),
+        h('p', { class: 'label' }, monthly || thisYear ? `Day ${dayOfYear(now)} of ${daysInYear(now.getFullYear())}` : 'A past year'),
         h('h1', { class: 'title' }, monthly ? monthName : String(year)),
       ),
       monthly && h('div', { class: 'daynav', style: 'margin: 0' },
         h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Previous month', disabled: state.monthOffset <= minOffset, onclick: move(-1) }, icon('prev', 22, 2)),
         h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Next month', disabled: state.monthOffset >= 0, onclick: move(1) }, icon('next', 22, 2)),
+      ),
+      !monthly && minYear < 0 && h('div', { class: 'daynav', style: 'margin: 0' },
+        h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Previous year', disabled: state.yearOffset <= minYear, onclick: moveYear(-1) }, icon('prev', 22, 2)),
+        h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Next year', disabled: thisYear, onclick: moveYear(1) }, icon('next', 22, 2)),
       ),
     ),
     h('div', { class: 'switch', role: 'group', 'aria-label': 'Calendar view' },
@@ -1418,13 +1429,17 @@ function yearScreen() {
   const monthParts = monthly ? monthView(shown, now) : null;
   const wholeYear = all || !habit;
   const stats = wholeYear
-    ? keptStats(state.habits, doneSet, skipSet, jan1, now)
-    : streakStats(habit, doneSet(habit.id), jan1, now, skipSet(habit.id));
+    ? keptStats(state.habits, doneSet, skipSet, jan1, yearEnd)
+    : streakStats(habit, doneSet(habit.id), jan1, yearEnd, skipSet(habit.id));
+  // The best streak is counted over the whole history, so it does not restart on 1 January.
+  const allTime = wholeYear
+    ? keptStats(state.habits, doneSet, skipSet, earliest, now)
+    : streakStats(habit, doneSet(habit.id), earliest, now, skipSet(habit.id));
   const rows = wholeYear
     ? keptCells(state.habits, doneSet, skipSet, year, now)
     : yearCells(habit, doneSet(habit.id), year, now, skipSet(habit.id));
   const cells = [h('span', {})];
-  MONTHS.forEach((letter, m) => cells.push(h('span', { class: `m${m === now.getMonth() ? ' now' : ''}` }, letter)));
+  MONTHS.forEach((letter, m) => cells.push(h('span', { class: `m${thisYear && m === now.getMonth() ? ' now' : ''}` }, letter)));
   rows.forEach((row, i) => {
     const d = i + 1;
     cells.push(h('span', { class: 'n' }, d === 1 || d % 5 === 0 ? d : ''));
@@ -1453,7 +1468,7 @@ function yearScreen() {
     ),
     h('p', { class: 'stats' },
       h('span', {}, stats.rate == null ? 'Nothing counted yet' : [h('b', { class: 'big' }, `${stats.rate}%`), rateLabel]),
-      h('span', {}, 'Best streak ', h('b', {}, `${stats.best} ${stats.unit}${stats.best === 1 ? '' : 's'}`)),
+      h('span', {}, 'Best streak ', h('b', {}, `${allTime.best} ${allTime.unit}${allTime.best === 1 ? '' : 's'}`)),
     ),
     h('div', { class: 'card', style: 'padding: 12px 12px 12px 8px' },
       h('div', { class: 'year', role: 'img', 'aria-label': `One square per day of ${year} for ${all ? 'all habits' : habit.title}: ${stats.done} of ${stats.total} counted` }, cells),
