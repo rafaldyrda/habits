@@ -151,6 +151,8 @@ a { color: var(--brand-700); }
   background: var(--surface-0);
   color: var(--ink-muted);
 }
+.habit .goal-tag { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--brand-700); overflow-wrap: anywhere; }
+.habit .goal-tag svg { flex: none; }
 .habit.skipped .box { background: var(--surface-200); border-color: var(--surface-200); }
 .habit.skipped .box svg { display: block; }
 .habit.skipped .name { color: var(--ink-muted); }

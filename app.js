@@ -959,6 +959,7 @@ function todayScreen() {
     const short = weekly && isToday && !done ? lastWeekShort(habit, doneSet(habit.id), now) : null;
     const amount = counts ? amountOn(habit.id, key) : 0;
     const unit = habit.unit ? ` ${habit.unit}` : '';
+    const goal = habit.goal_id ? state.goals.find((item) => item.id === habit.goal_id) : null;
     const details = [];
     if (counts) details.push(`${num(amount)} of ${num(habit.target_count)}${unit}`);
     if (weekly) details.push(`${week.done} of ${week.planned} this week`);
@@ -974,6 +975,7 @@ function todayScreen() {
         h('span', { class: 'grow' },
           h('span', { class: 'name' }, habit.title),
           details.length > 0 && h('span', { class: 'cue' }, details.join(' · ')),
+          goal && h('span', { class: 'goal-tag' }, icon('goals', 13, 2), h('span', {}, goal.title)),
         ),
         skipped && h('span', { class: 'badge neutral' }, 'Skipped'),
         metThisWeek && h('span', { class: 'badge neutral' }, 'Week done'),
