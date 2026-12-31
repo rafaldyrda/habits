@@ -1,10 +1,11 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+// The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
+const { createClient } = globalThis.supabase;
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612312036';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js';
+} from './logic.js?v=202612312036';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -22,6 +23,8 @@ const state = {
   profile: null,
   tab: 'today',
   loading: true,
+  loadError: null, // set when the first load fails, so the screen can offer a retry
+  groupError: false,
   goals: [],
   habits: [],
   checkins: new Map(), // habit id -> Set of 'YYYY-MM-DD' that are done
@@ -429,14 +432,20 @@ async function removePhoto() {
 async function loadEverything() {
   state.loading = true;
   render();
-  try {
-    await Promise.all([loadOwn(), loadGroup()]);
-  } catch (error) {
-    toast(friendly(error));
-  }
+  await loadAll();
   state.loading = false;
   render();
-  offerPendingGroup();
+  if (!state.loadError) offerPendingGroup();
+}
+
+// Loads the person's own data and their group data separately, so a group problem never hides the journal.
+async function loadAll() {
+  const [own, group] = await Promise.allSettled([loadOwn(), loadGroup()]);
+  const hadData = !!state.profile;
+  state.loadError = own.status === 'rejected' && !hadData ? friendly(own.reason) : null;
+  state.groupError = group.status === 'rejected';
+  if (own.status === 'rejected' && hadData) toast(`We couldn't refresh your journal. ${friendly(own.reason)}`);
+  else if (group.status === 'rejected' && own.status !== 'rejected') toast(`We couldn't load your groups. ${friendly(group.reason)}`);
 }
 
 // An invite link can carry a group. Once the person is signed in, ask whether they want to join it.
@@ -448,9 +457,10 @@ async function offerPendingGroup() {
   try {
     const { data, error } = await sb.rpc('group_offer', { code });
     const offer = data && data[0];
-    if (error || !offer) {
+    if (error) return; // a connection problem: keep the invite and ask again on the next load
+    if (!offer) {
       storageSet('pendingJoin', null);
-      toast(error ? friendly(error) : 'That group invite was not found.');
+      toast('That group invite was not found.');
       return;
     }
     if (offer.already_member) {
@@ -481,9 +491,14 @@ async function offerPendingGroup() {
 
 // ---------- Actions ----------
 
+// Habit-days with a save on its way. A second tap on the same one waits for the first to finish.
+const saving = new Set();
+
 // Sets one habit's state for one day: 'done', 'skipped' or null (nothing recorded).
 // The screen updates first; if saving fails, it is put back the way it was.
 async function setDayState(habit, day, next) {
+  const lock = `${habit.id}|${day}`;
+  if (saving.has(lock)) return;
   if (!state.checkins.has(habit.id)) state.checkins.set(habit.id, new Set());
   if (!state.skips.has(habit.id)) state.skips.set(habit.id, new Set());
   const done = state.checkins.get(habit.id);
@@ -505,9 +520,17 @@ async function setDayState(habit, day, next) {
   };
   apply(next, nextAmount);
   render();
-  const { error } = next
-    ? await sb.from('checkins').upsert({ habit_id: habit.id, user_id: state.user.id, day, status: next, amount: nextAmount })
-    : await sb.from('checkins').delete().eq('habit_id', habit.id).eq('day', day);
+  saving.add(lock);
+  let error;
+  try {
+    ({ error } = next
+      ? await sb.from('checkins').upsert({ habit_id: habit.id, user_id: state.user.id, day, status: next, amount: nextAmount })
+      : await sb.from('checkins').delete().eq('habit_id', habit.id).eq('day', day));
+  } catch (problem) {
+    error = problem;
+  } finally {
+    saving.delete(lock);
+  }
   if (error) {
     apply(previous, previousAmount);
     render();
@@ -524,6 +547,8 @@ function toggleCheckin(habit, day) {
 async function setAmount(habit, day, value) {
   const amount = Math.max(0, Math.round(Number(value) * 100) / 100);
   if (!Number.isFinite(amount)) return;
+  const lock = `${habit.id}|${day}`;
+  if (saving.has(lock)) return;
   if (!state.checkins.has(habit.id)) state.checkins.set(habit.id, new Set());
   if (!state.skips.has(habit.id)) state.skips.set(habit.id, new Set());
   if (!state.amounts.has(habit.id)) state.amounts.set(habit.id, new Map());
@@ -538,9 +563,17 @@ async function setAmount(habit, day, value) {
   if (amount > 0) amounts.set(day, amount);
   if (amount > 0 && reached) done.add(day);
   render();
-  const { error } = amount > 0
-    ? await sb.from('checkins').upsert({ habit_id: habit.id, user_id: state.user.id, day, status: reached ? 'done' : 'partial', amount })
-    : await sb.from('checkins').delete().eq('habit_id', habit.id).eq('day', day);
+  saving.add(lock);
+  let error;
+  try {
+    ({ error } = amount > 0
+      ? await sb.from('checkins').upsert({ habit_id: habit.id, user_id: state.user.id, day, status: reached ? 'done' : 'partial', amount })
+      : await sb.from('checkins').delete().eq('habit_id', habit.id).eq('day', day));
+  } catch (problem) {
+    error = problem;
+  } finally {
+    saving.delete(lock);
+  }
   if (error) {
     done.delete(day);
     amounts.delete(day);
@@ -595,11 +628,7 @@ async function refresh() {
     render();
     return;
   }
-  try {
-    await Promise.all([loadOwn(), loadGroup()]);
-  } catch (error) {
-    toast(friendly(error));
-  }
+  await loadAll();
   render();
 }
 
@@ -643,6 +672,7 @@ function openDialog(titleText, buildFields, onSubmit, extraActions = [], options
     dialog.remove();
     if (options.onClose) options.onClose();
     await refresh();
+    setTimeout(offerPendingGroup, 0); // a group invite that waited behind this form
     // After a monthly reset, open each habit the person chose to make smaller.
     while (shrinkQueue.length) {
       const id = shrinkQueue.shift();
@@ -1702,8 +1732,14 @@ function groupScreen() {
     class: 'stack',
     onsubmit: async (event) => {
       event.preventDefault();
-      const name = new FormData(event.target).get('name').trim();
-      if (name && await run(() => sb.from('groups').insert({ name }), 'Group created.')) refresh();
+      const form = event.target;
+      if (form.dataset.busy) return;
+      const name = new FormData(form).get('name').trim();
+      if (!name) return;
+      form.dataset.busy = '1';
+      const ok = await run(() => sb.from('groups').insert({ name }), 'Group created.');
+      delete form.dataset.busy;
+      if (ok) refresh();
     },
   },
     field('Start a group', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, placeholder: 'Group name' }),
@@ -1731,14 +1767,24 @@ function groupScreen() {
     class: 'stack',
     onsubmit: async (event) => {
       event.preventDefault();
-      const code = new FormData(event.target).get('code').trim();
-      if (code && await run(() => sb.rpc('join_group', { code }), 'You joined the group.')) refresh();
+      const form = event.target;
+      if (form.dataset.busy) return;
+      const code = new FormData(form).get('code').trim();
+      if (!code) return;
+      form.dataset.busy = '1';
+      const ok = await run(() => sb.rpc('join_group', { code }), 'You joined the group.');
+      delete form.dataset.busy;
+      if (ok) refresh();
     },
   },
     field('Join with an invite code', h('input', { class: 'input code', name: 'code', required: true, maxlength: 40, autocapitalize: 'none', autocomplete: 'off', placeholder: 'Invite code' })),
     h('button', { class: 'btn secondary', type: 'submit' }, 'Join group'),
   );
 
+  const loadNotice = state.groupError && h('section', { class: 'card' },
+    h('p', {}, "We couldn't load your groups just now. Your own journal is not affected."),
+    h('button', { class: 'btn secondary', type: 'button', onclick: refresh }, 'Try again'),
+  );
   const groupCards = state.groups.map((group) => {
     const memberIds = state.members.filter((m) => m.group_id === group.id).map((m) => m.user_id);
     const others = memberIds.filter((id) => id !== me);
@@ -1838,6 +1884,7 @@ function groupScreen() {
       h('p', { class: 'label' }, 'Private by default'),
       h('h1', { class: 'title' }, 'Group'),
     ),
+    loadNotice,
     !state.groups.length && h('p', { class: 'muted' }, 'Compare progress with people you invite. They see how much of your plan you completed, never what your habits are.'),
     h('div', { class: 'stack-lg' }, groupCards, sharingCard),
     h('section', { class: 'card' }, createForm, h('hr', { class: 'divider' }), joinForm),
@@ -1922,7 +1969,7 @@ function profileScreen() {
         !state.referrals.length && h('p', { class: 'small muted' }, 'When someone signs up with your code, they will be listed here.'),
       ),
     ),
-    h('button', { class: 'btn secondary block', type: 'button', onclick: () => sb.auth.signOut() }, 'Sign out'),
+    h('button', { class: 'btn secondary block', type: 'button', onclick: signOut }, 'Sign out'),
     h('section', { class: 'card' },
       h('div', {},
         h('h2', { class: 'card-title' }, 'Delete account'),
@@ -2072,6 +2119,21 @@ function render() {
     app.replaceChildren(h('p', { class: 'loading' }, 'Loading your journal…'));
     return;
   }
+  if (state.loadError) {
+    // Nothing could be loaded. Say so plainly, so it is not mistaken for an empty account.
+    app.replaceChildren(h('main', { class: 'screen' },
+      h('div', { class: 'card stack-lg', style: 'margin-top: 48px' },
+        h('div', {},
+          h('h1', { class: 'card-title' }, "We couldn't load your journal"),
+          h('p', { class: 'muted' }, 'Your goals and habits are safe. This is usually a connection problem.'),
+          h('p', { class: 'small muted' }, state.loadError),
+        ),
+        h('button', { class: 'btn primary block', type: 'button', onclick: loadEverything }, 'Try again'),
+        h('button', { class: 'btn ghost block', type: 'button', onclick: signOut }, 'Sign out'),
+      ),
+    ));
+    return;
+  }
   const current = TABS.find(([id]) => id === state.tab) || TABS[0];
   app.replaceChildren(
     current[2](),
@@ -2084,6 +2146,16 @@ function render() {
   );
 }
 
+// Signs out everywhere; if the server cannot be reached, still signs out on this device.
+async function signOut() {
+  try {
+    const { error } = await sb.auth.signOut();
+    if (error) throw error;
+  } catch {
+    try { await sb.auth.signOut({ scope: 'local' }); } catch { toast("We couldn't sign you out. Check your connection and try again."); }
+  }
+}
+
 function setUser(user) {
   const previous = state.user ? state.user.id : null;
   const next = user ? user.id : null;
@@ -2094,7 +2166,8 @@ function setUser(user) {
   }
   if (next) loadEverything();
   else {
-    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), avatars: new Map(), referrals: [], tab: 'today', loading: true });
+    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), avatars: new Map(), referrals: [], tab: 'today', loading: true, loadError: null, groupError: false });
+    storageSet('pendingJoin', null); // an unanswered group invite does not carry over to the next person on this device
     render();
   }
 }
@@ -2130,7 +2203,7 @@ sb.auth.onAuthStateChange((event, session) => {
 
 // Roll over to the new day when the app comes back to the foreground.
 let shownDay = ymd(today());
-document.addEventListener('visibilitychange', () => {
+function rollOverDay() {
   if (document.visibilityState !== 'visible' || !state.user) return;
   const nowDay = ymd(today());
   if (nowDay !== shownDay) {
@@ -2138,6 +2211,8 @@ document.addEventListener('visibilitychange', () => {
     state.viewDay = null;
     refresh();
   }
-});
+}
+document.addEventListener('visibilitychange', rollOverDay);
+setInterval(rollOverDay, 60000); // also catches midnight while the app stays open
 
 render();

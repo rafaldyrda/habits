@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fff7f0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://chksgafmoknkxgtakily.supabase.co; connect-src 'self' https://chksgafmoknkxgtakily.supabase.co wss://chksgafmoknkxgtakily.supabase.co; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
 <title>Habit journal</title>
 <meta name="description" content="You're invited to join Habit Journal, let's reach our goals together.">
 <meta property="og:type" content="website">
@@ -24,12 +25,13 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=202612312036">
 </head>
 <body>
 <div id="app" class="app"><p class="loading">Loading your journal…</p></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <noscript>This app needs JavaScript to run.</noscript>
-<script type="module" src="app.js"></script>
+<script src="vendor/supabase-2.121.0.js"></script>
+<script type="module" src="app.js?v=202612312036"></script>
 </body>
 </html>
