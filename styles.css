@@ -492,3 +492,11 @@ dialog .actions .left { margin-right: auto; }
 
 /* The invite message shown before sharing a group invite. */
 .invite-text { max-height: 200px; overflow: auto; padding: 12px 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: var(--surface-100); font-size: 13px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Language choice on the sign-in screen. */
+.langs { display: flex; justify-content: center; gap: 4px; }
+.langs .btn[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; }
+
+/* A habit row keeps its name readable: a badge drops to the next line when there is no room beside it. */
+.habit-row .habit { flex-wrap: wrap; }
+.habit-row .habit > .grow, .habit-row .habit > span:not(.box):not(.badge) { flex: 1 1 130px; min-width: 0; }

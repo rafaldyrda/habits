@@ -1,20 +1,21 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612312048';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=202612312108';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312108';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202612312048';
+} from './logic.js?v=202612312108';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
 
-const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAY_LETTERS = LANG === 'pl' ? ['N', 'P', 'W', 'Ś', 'C', 'P', 'S'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const DAY_NAMES = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Monday first
-const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+const MONTHS = LANG === 'pl' ? ['S', 'L', 'M', 'K', 'M', 'C', 'L', 'S', 'W', 'P', 'L', 'G'] : ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const HABIT_SOFT_LIMIT = 4;
 const AREAS = ['Health', 'Mind', 'Money', 'Work', 'Relationships', 'Home', 'Learning', 'Fun'];
 
@@ -130,13 +131,13 @@ function viewDay() {
 }
 
 function friendly(error) {
-  const message = (error && error.message) || 'Something went wrong.';
-  if (/rate limit/i.test(message)) return 'Too many emails were sent in the last hour. Try again later.';
-  if (/Invalid login credentials/i.test(message)) return 'That email and password do not match an account.';
-  if (/Email not confirmed/i.test(message)) return 'Confirm your email first: open the link we sent you.';
-  if (/Database error saving new user/i.test(message)) return 'We could not create your account. Check your invite code and try again.';
-  if (/Failed to fetch|NetworkError/i.test(message)) return 'We could not reach the server. Check your connection and try again.';
-  return message;
+  const message = (error && error.message) || t('Something went wrong.');
+  if (/rate limit/i.test(message)) return t('Too many emails were sent in the last hour. Try again later.');
+  if (/Invalid login credentials/i.test(message)) return t('That email and password do not match an account.');
+  if (/Email not confirmed/i.test(message)) return t('Confirm your email first: open the link we sent you.');
+  if (/Database error saving new user/i.test(message)) return t('We could not create your account. Check your invite code and try again.');
+  if (/Failed to fetch|NetworkError/i.test(message)) return t('We could not reach the server. Check your connection and try again.');
+  return t(message); // messages written by the database are translated too, when the list has them
 }
 
 function storageGet(key) {
@@ -279,8 +280,8 @@ function cropDialog(image, url, size = 320) {
     let result = null;
 
     const picture = h('img', { src: url, alt: '', draggable: 'false' });
-    const frame = h('div', { class: 'cropper', tabindex: '0', role: 'group', 'aria-label': 'Your picture. Drag to move it, or use the arrow keys.' }, picture);
-    const slider = h('input', { class: 'zoom', type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': 'Zoom' });
+    const frame = h('div', { class: 'cropper', tabindex: '0', role: 'group', 'aria-label': t('Your picture. Drag to move it, or use the arrow keys.') }, picture);
+    const slider = h('input', { class: 'zoom', type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': t('Zoom') });
 
     const place = () => {
       // Keep the window fully covered by the picture.
@@ -343,7 +344,7 @@ function cropDialog(image, url, size = 320) {
     frame.addEventListener('pointerup', release);
     frame.addEventListener('pointercancel', release);
 
-    const use = h('button', { class: 'btn primary', type: 'button' }, 'Use this photo');
+    const use = h('button', { class: 'btn primary', type: 'button' }, t('Use this photo'));
     use.addEventListener('click', () => {
       const canvas = document.createElement('canvas');
       canvas.width = size;
@@ -355,12 +356,12 @@ function cropDialog(image, url, size = 320) {
 
     const dialog = h('dialog', {},
       h('div', { class: 'stack-lg' },
-        h('h2', { class: 'card-title' }, 'Position your photo'),
+        h('h2', { class: 'card-title' }, t('Position your photo')),
         frame,
-        h('div', { class: 'row' }, h('span', { class: 'small muted' }, 'Zoom'), slider),
-        h('p', { class: 'hint' }, 'Drag the picture to choose what shows inside the circle. Pinch or use the slider to zoom.'),
+        h('div', { class: 'row' }, h('span', { class: 'small muted' }, t('Zoom')), slider),
+        h('p', { class: 'hint' }, t('Drag the picture to choose what shows inside the circle. Pinch or use the slider to zoom.')),
         h('div', { class: 'actions' },
-          h('button', { class: 'btn ghost', type: 'button', onclick: () => dialog.close() }, 'Cancel'),
+          h('button', { class: 'btn ghost', type: 'button', onclick: () => dialog.close() }, t('Cancel')),
           use,
         ),
       ),
@@ -392,41 +393,41 @@ async function uploadPhoto(file) {
   try {
     picked = await loadPicture(file);
   } catch {
-    toast('That picture could not be read. Try a JPG or PNG.');
+    toast(t('That picture could not be read. Try a JPG or PNG.'));
     return;
   }
   const blob = await cropDialog(picked.image, picked.url);
   if (!blob) return; // cancelled
-  toast('Saving your photo…');
+  toast(t('Saving your photo…'));
   // A new file name each time, so the old picture is never shown from a cache.
   const path = `${me}/avatar-${Date.now()}.jpg`;
   const upload = await sb.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '3600' });
   if (upload.error) {
-    toast(`We couldn't save your photo. ${friendly(upload.error)}`);
+    toast(t('We couldn\'t save your photo. {0}', friendly(upload.error)));
     return;
   }
   const saved = await sb.from('profiles').update({ avatar_path: path }).eq('id', me);
   if (saved.error) {
     await sb.storage.from('avatars').remove([path]);
-    toast(`We couldn't save your photo. ${friendly(saved.error)}`);
+    toast(t('We couldn\'t save your photo. {0}', friendly(saved.error)));
     return;
   }
   if (previous) await sb.storage.from('avatars').remove([previous]);
   await refresh();
-  toast('Photo saved.');
+  toast(t('Photo saved.'));
 }
 
 async function removePhoto() {
   const previous = state.profile ? state.profile.avatar_path : null;
-  if (!previous || !confirm('Remove your photo?')) return;
+  if (!previous || !confirm(t('Remove your photo?'))) return;
   const saved = await sb.from('profiles').update({ avatar_path: null }).eq('id', state.user.id);
   if (saved.error) {
-    toast(`We couldn't remove your photo. ${friendly(saved.error)}`);
+    toast(t('We couldn\'t remove your photo. {0}', friendly(saved.error)));
     return;
   }
   await sb.storage.from('avatars').remove([previous]);
   await refresh();
-  toast('Photo removed.');
+  toast(t('Photo removed.'));
 }
 
 async function loadEverything() {
@@ -444,8 +445,8 @@ async function loadAll() {
   const hadData = !!state.profile;
   state.loadError = own.status === 'rejected' && !hadData ? friendly(own.reason) : null;
   state.groupError = group.status === 'rejected';
-  if (own.status === 'rejected' && hadData) toast(`We couldn't refresh your journal. ${friendly(own.reason)}`);
-  else if (group.status === 'rejected' && own.status !== 'rejected') toast(`We couldn't load your groups. ${friendly(group.reason)}`);
+  if (own.status === 'rejected' && hadData) toast(t('We couldn\'t refresh your journal. {0}', friendly(own.reason)));
+  else if (group.status === 'rejected' && own.status !== 'rejected') toast(t('We couldn\'t load your groups. {0}', friendly(group.reason)));
 }
 
 // An invite link can carry a group. Once the person is signed in, ask whether they want to join it.
@@ -460,29 +461,29 @@ async function offerPendingGroup() {
     if (error) return; // a connection problem: keep the invite and ask again on the next load
     if (!offer) {
       storageSet('pendingJoin', null);
-      toast('That group invite was not found.');
+      toast(t('That group invite was not found.'));
       return;
     }
     if (offer.already_member) {
       storageSet('pendingJoin', null);
       return;
     }
-    const who = offer.inviter_name || 'Your friend';
+    const who = offer.inviter_name || t('Your friend');
     openDialog(
-      `Join ${who}'s group?`,
+      t('Join {0}\'s group?', who),
       () => h('div', { class: 'stack' },
-        h('p', {}, `${who} invited you to join "${offer.group_name}" so you can reach your goals together.`),
-        h('p', { class: 'small muted' }, 'The group never sees your habits. If you switch sharing on, members see only how much of your plan you completed.'),
+        h('p', {}, t('{0} invited you to join "{1}" so you can reach your goals together.', who, offer.group_name)),
+        h('p', { class: 'small muted' }, t('The group never sees your habits. If you switch sharing on, members see only how much of your plan you completed.')),
       ),
       async () => {
         const result = await sb.rpc('join_group', { code });
         if (result.error) return result;
         state.tab = 'group';
-        toast(`You joined ${offer.group_name}.`);
+        toast(t('You joined {0}.', offer.group_name));
         return result;
       },
       [],
-      { submitLabel: 'Join group', cancelLabel: 'Not now', onClose: () => storageSet('pendingJoin', null) },
+      { submitLabel: t('Join group'), cancelLabel: t('Not now'), onClose: () => storageSet('pendingJoin', null) },
     );
   } finally {
     offeringGroup = false;
@@ -534,7 +535,7 @@ async function setDayState(habit, day, next) {
   if (error) {
     apply(previous, previousAmount);
     render();
-    toast(`We couldn't save that. ${friendly(error)}`);
+    toast(t('We couldn\'t save that. {0}', friendly(error)));
   }
 }
 
@@ -581,7 +582,7 @@ async function setAmount(habit, day, value) {
     if (before.skipped) skipped.add(day);
     if (before.amount != null) amounts.set(day, before.amount);
     render();
-    toast(`We couldn't save that. ${friendly(error)}`);
+    toast(t('We couldn\'t save that. {0}', friendly(error)));
   }
 }
 
@@ -589,11 +590,11 @@ function amountDialog(habit, day) {
   const key = ymd(day);
   const unit = habit.unit ? ` ${habit.unit}` : '';
   openDialog(habit.title, () => [
-    field(`Amount${habit.unit ? ` (${habit.unit})` : ''}`, h('input', { class: 'input', name: 'amount', type: 'number', min: '0', step: 'any', inputmode: 'decimal', required: true, value: amountOn(habit.id, key) || '' }),
-      `Type the total for the day. The target is ${num(habit.target_count)}${unit}.`),
+    field(`${t('Amount')}${habit.unit ? ` (${habit.unit})` : ''}`, h('input', { class: 'input', name: 'amount', type: 'number', min: '0', step: 'any', inputmode: 'decimal', required: true, value: amountOn(habit.id, key) || '' }),
+      t('Type the total for the day. The target is {0}{1}.', num(habit.target_count), unit)),
   ], async (data) => {
     const value = parseFloat(data.get('amount'));
-    if (!(value >= 0)) throw new Error('Type a number that is 0 or more.');
+    if (!(value >= 0)) throw new Error(t('Type a number that is 0 or more.'));
     await setAmount(habit, key, value);
   });
 }
@@ -604,10 +605,10 @@ async function saveNote(day, body) {
   const { error } = text
     ? await sb.from('notes').upsert({ user_id: state.user.id, day, body: text, updated_at: new Date().toISOString() })
     : await sb.from('notes').delete().eq('user_id', state.user.id).eq('day', day);
-  if (error) toast(`We couldn't save your note. ${friendly(error)}`);
+  if (error) toast(t('We couldn\'t save your note. {0}', friendly(error)));
   else {
     if (text) state.notes.set(day, text); else state.notes.delete(day);
-    toast('Note saved.');
+    toast(t('Note saved.'));
   }
 }
 
@@ -618,7 +619,7 @@ async function run(action, successMessage) {
     if (successMessage) toast(successMessage);
     return true;
   } catch (error) {
-    toast(`We couldn't save that. ${friendly(error)}`);
+    toast(t('We couldn\'t save that. {0}', friendly(error)));
     return false;
   }
 }
@@ -638,7 +639,7 @@ const shrinkQueue = []; // habit ids to open for editing, one after another
 
 function openDialog(titleText, buildFields, onSubmit, extraActions = [], options = {}) {
   const errorBox = h('p', { class: 'error', hidden: true });
-  const submit = h('button', { class: `btn ${options.danger ? 'danger-solid' : 'primary'}`, type: 'submit' }, options.submitLabel || 'Save');
+  const submit = h('button', { class: `btn ${options.danger ? 'danger-solid' : 'primary'}`, type: 'submit' }, options.submitLabel || t('Save'));
   const form = h('form', { method: 'dialog' },
     h('h2', { class: 'card-title' }, titleText),
     buildFields(),
@@ -649,7 +650,7 @@ function openDialog(titleText, buildFields, onSubmit, extraActions = [], options
         type: 'button',
         onclick: async () => { if (await action.run()) dialog.close(); },
       }, action.label)),
-      h('button', { class: 'btn ghost', type: 'button', onclick: () => dialog.close() }, options.cancelLabel || 'Cancel'),
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => dialog.close() }, options.cancelLabel || t('Cancel')),
       submit,
     ),
   );
@@ -663,7 +664,7 @@ function openDialog(titleText, buildFields, onSubmit, extraActions = [], options
       if (result && result.error) throw result.error;
       dialog.close();
     } catch (error) {
-      errorBox.textContent = `We couldn't save that. ${friendly(error)}`;
+      errorBox.textContent = t('We couldn\'t save that. {0}', friendly(error));
       errorBox.hidden = false;
       submit.disabled = false;
     }
@@ -697,7 +698,7 @@ function field(label, input, hint) {
 function habitMenu(habit, day) {
   const key = ymd(day);
   const isSkipped = skipSet(habit.id).has(key);
-  const dayLabel = day.getTime() === today().getTime() ? 'today' : day.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  const dayLabel = day.getTime() === today().getTime() ? t('today') : day.toLocaleDateString(LOCALE, { weekday: 'long', month: 'short', day: 'numeric' });
   const close = () => dialog.close();
   const dialog = h('dialog', {},
     h('div', { class: 'stack-lg' },
@@ -706,12 +707,12 @@ function habitMenu(habit, day) {
         !isWeekly(habit) && h('button', {
           class: 'btn secondary block', type: 'button',
           onclick: () => { close(); setDayState(habit, key, isSkipped ? null : 'skipped'); },
-        }, isSkipped ? `Undo skip for ${dayLabel}` : `Skip ${dayLabel}`),
-        !isWeekly(habit) && !isSkipped && h('p', { class: 'hint' }, 'A skipped day is not counted as missed and does not break your streak.'),
-        isWeekly(habit) && h('p', { class: 'hint' }, 'This habit can be done on any day of the week, so there is nothing to skip.'),
-        h('button', { class: 'btn secondary block', type: 'button', onclick: () => { close(); habitDialog(habit); } }, 'Edit habit'),
+        }, isSkipped ? t('Undo skip for {0}', dayLabel) : t('Skip {0}', dayLabel)),
+        !isWeekly(habit) && !isSkipped && h('p', { class: 'hint' }, t('A skipped day is not counted as missed and does not break your streak.')),
+        isWeekly(habit) && h('p', { class: 'hint' }, t('This habit can be done on any day of the week, so there is nothing to skip.')),
+        h('button', { class: 'btn secondary block', type: 'button', onclick: () => { close(); habitDialog(habit); } }, t('Edit habit')),
       ),
-      h('div', { class: 'actions' }, h('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Close')),
+      h('div', { class: 'actions' }, h('button', { class: 'btn ghost', type: 'button', onclick: close }, t('Close'))),
     ),
   );
   dialog.addEventListener('close', () => { dialog.remove(); render(); });
@@ -728,24 +729,24 @@ function customAreas() {
 // Ready-made goals with their small habits, shown when adding a goal so people can see how one is set up.
 const GOAL_EXAMPLES = [
   {
-    title: 'Run a half marathon', category: 'Health', target: 21, unit: 'km',
+    title: t('Run a half marathon'), category: 'Health', target: 21, unit: 'km',
     habits: [
-      { title: 'Run 20 minutes', cue: 'After morning coffee', days: [1, 3, 5], when: 'Mon, Wed, Fri' },
-      { title: 'Stretch 5 minutes', cue: 'Before bed', days: [0, 1, 2, 3, 4, 5, 6], when: 'Every day' },
+      { title: t('Run 20 minutes'), cue: t('After morning coffee'), days: [1, 3, 5], when: t('Mon, Wed, Fri') },
+      { title: t('Stretch 5 minutes'), cue: t('Before bed'), days: [0, 1, 2, 3, 4, 5, 6], when: t('Every day') },
     ],
   },
   {
-    title: 'Read 20 books', category: 'Mind', target: 20, unit: 'books',
+    title: t('Read 20 books'), category: 'Mind', target: 20, unit: 'books',
     habits: [
-      { title: 'Read 10 pages', cue: 'Before bed', days: [0, 1, 2, 3, 4, 5, 6], when: 'Every day' },
-      { title: 'No phone in bed', kind: 'quit', replacement: 'Read 5 pages', days: [0, 1, 2, 3, 4, 5, 6], when: 'A habit to quit' },
+      { title: t('Read 10 pages'), cue: t('Before bed'), days: [0, 1, 2, 3, 4, 5, 6], when: t('Every day') },
+      { title: t('No phone in bed'), kind: 'quit', replacement: t('Read 5 pages'), days: [0, 1, 2, 3, 4, 5, 6], when: t('A habit to quit') },
     ],
   },
   {
-    title: 'Save $5,000', category: 'Money', target: 5000, unit: '$',
+    title: t('Save $5,000'), category: 'Money', target: 5000, unit: '$',
     habits: [
-      { title: 'Move $20 to savings', cue: 'After morning coffee', days: [1, 2, 3, 4, 5], when: 'Weekdays' },
-      { title: 'Review spending for 5 minutes', times: 1, days: [0, 1, 2, 3, 4, 5, 6], when: 'Once a week' },
+      { title: t('Move $20 to savings'), cue: t('After morning coffee'), days: [1, 2, 3, 4, 5], when: t('Weekdays') },
+      { title: t('Review spending for 5 minutes'), times: 1, days: [0, 1, 2, 3, 4, 5, 6], when: t('Once a week') },
     ],
   },
 ];
@@ -758,33 +759,33 @@ function goalDialog(goal) {
     form.elements.title.value = item.title;
     form.elements.category.value = item.category;
     form.elements.target.value = item.target;
-    form.elements.unit.value = item.unit;
+    form.elements.unit.value = t(item.unit);
     newArea.hidden = true;
     exampleNote.replaceChildren(
       h('label', { class: 'check' },
         h('input', { type: 'checkbox', name: 'withHabits', checked: true }),
-        h('span', {}, h('span', { class: 'strong' }, 'Also add its habits: '), item.habits.map((habit) => habit.title).join(', '), '.'),
+        h('span', {}, h('span', { class: 'strong' }, t('Also add its habits: ')), item.habits.map((habit) => habit.title).join(', '), '.'),
       ),
-      h('p', { class: 'hint' }, 'Change anything above first if you like. You can edit or archive the habits afterwards.'),
+      h('p', { class: 'hint' }, t('Change anything above first if you like. You can edit or archive the habits afterwards.')),
     );
     exampleNote.hidden = false;
     form.elements.title.focus();
   };
   const examples = h('details', { class: 'examples' },
-    h('summary', {}, 'See examples of a goal and its habits'),
+    h('summary', {}, t('See examples of a goal and its habits')),
     h('div', { class: 'stack' },
       GOAL_EXAMPLES.map((item) => h('div', { class: 'example' },
-        h('p', { class: 'label green' }, `Goal · ${item.category}`),
+        h('p', { class: 'label green' }, t('Goal · {0}', t(item.category))),
         h('p', { class: 'strong' }, item.title),
-        h('p', { class: 'small muted' }, `Target: ${item.unit === '$' ? `$${item.target.toLocaleString('en-US')}` : `${item.target} ${item.unit}`}`),
-        h('p', { class: 'label', style: 'margin-top: 8px' }, 'Small habits'),
+        h('p', { class: 'small muted' }, t('Target: {0}', item.unit === '$' ? `$${item.target.toLocaleString(LOCALE)}` : `${item.target} ${t(item.unit)}`)),
+        h('p', { class: 'label', style: 'margin-top: 8px' }, t('Small habits')),
         h('ul', {}, item.habits.map((habit) => h('li', {}, habit.title, h('span', { class: 'muted' }, ` · ${habit.when}`)))),
-        h('button', { class: 'btn secondary small', type: 'button', onclick: (event) => useExample(item, event.target.closest('form')) }, 'Use this example'),
+        h('button', { class: 'btn secondary small', type: 'button', onclick: (event) => useExample(item, event.target.closest('form')) }, t('Use this example')),
       )),
     ),
   );
   const current = goal && goal.category ? goal.category : '';
-  const newArea = h('input', { class: 'input', name: 'categoryNew', maxlength: 30, placeholder: 'Name your area', 'aria-label': 'New area name' });
+  const newArea = h('input', { class: 'input', name: 'categoryNew', maxlength: 30, placeholder: t('Name your area'), 'aria-label': t('New area name') });
   newArea.hidden = true;
   const areaSelect = h('select', {
     class: 'input', name: 'category',
@@ -793,33 +794,33 @@ function goalDialog(goal) {
       if (!newArea.hidden) newArea.focus();
     },
   },
-    h('option', { value: '' }, 'No area'),
-    [...AREAS, ...customAreas()].map((area) => h('option', { value: area, selected: area === current }, area)),
-    h('option', { value: '__new' }, 'Add your own…'),
+    h('option', { value: '' }, t('No area')),
+    [...AREAS, ...customAreas()].map((area) => h('option', { value: area, selected: area === current }, t(area))),
+    h('option', { value: '__new' }, t('Add your own…')),
   );
-  openDialog(goal ? 'Edit goal' : 'Add a goal', () => [
-    !goal && h('p', { class: 'muted' }, 'A goal is where you want to be by the end of the year. You do not check off a goal itself. You add small habits to it, and checking those off each day is what moves you toward it.'),
+  openDialog(goal ? t('Edit goal') : t('Add a goal'), () => [
+    !goal && h('p', { class: 'muted' }, t('A goal is where you want to be by the end of the year. You do not check off a goal itself. You add small habits to it, and checking those off each day is what moves you toward it.')),
     !goal && examples,
-    field('Goal', h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: goal ? goal.title : '', placeholder: 'Run a half marathon' })),
-    field('Area (optional)', areaSelect, 'Goals are grouped by area on the Goals screen. Pick one, or choose "Add your own" to type a new one.'),
+    field(t('Goal'), h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: goal ? goal.title : '', placeholder: t('Run a half marathon') })),
+    field(t('Area (optional)'), areaSelect, t('Goals are grouped by area on the Goals screen. Pick one, or choose "Add your own" to type a new one.')),
     newArea,
     h('div', { class: 'row' },
-      h('div', { class: 'grow' }, field('Target number (optional)', h('input', { class: 'input', name: 'target', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: goal && goal.target_value != null ? goal.target_value : '', placeholder: '21' }))),
-      h('div', { class: 'grow' }, field('Unit', h('input', { class: 'input', name: 'unit', maxlength: 20, value: goal && goal.unit ? goal.unit : '', placeholder: 'km' }))),
+      h('div', { class: 'grow' }, field(t('Target number (optional)'), h('input', { class: 'input', name: 'target', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: goal && goal.target_value != null ? goal.target_value : '', placeholder: '21' }))),
+      h('div', { class: 'grow' }, field(t('Unit'), h('input', { class: 'input', name: 'unit', maxlength: 20, value: goal && goal.unit ? goal.unit : '', placeholder: 'km' }))),
     ),
     h('p', { class: 'hint' }, goal
-      ? 'The target is the finish line for a goal you can count, such as 21 km or 24 books. Leave it empty if your goal has no number.'
-      : 'The target is the finish line for a goal you can count, such as 21 km or 24 books. Leave it empty if your goal has no number. To record progress later, tap "Update goal" on the goal\'s card.'),
-    goal && field('Progress so far', h('input', { class: 'input', name: 'current', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: goal.current_value }),
-      'Type your new total here whenever you make progress, then save. For example, change 8 to 10 after a 10 km run. Checking off habits does not change this number.'),
-    h('p', { class: 'hint' }, 'Goals and their numbers are always private to you.'),
+      ? t('The target is the finish line for a goal you can count, such as 21 km or 24 books. Leave it empty if your goal has no number.')
+      : t('The target is the finish line for a goal you can count, such as 21 km or 24 books. Leave it empty if your goal has no number. To record progress later, tap "Update goal" on the goal\'s card.')),
+    goal && field(t('Progress so far'), h('input', { class: 'input', name: 'current', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: goal.current_value }),
+      t('Type your new total here whenever you make progress, then save. For example, change 8 to 10 after a 10 km run. Checking off habits does not change this number.')),
+    h('p', { class: 'hint' }, t('Goals and their numbers are always private to you.')),
     exampleNote,
   ], async (data) => {
     const target = parseFloat(data.get('target'));
     const current = parseFloat(data.get('current'));
     const picked = data.get('category');
     const typed = (data.get('categoryNew') || '').trim();
-    if (picked === '__new' && !typed) throw new Error('Type a name for your area, or pick one from the list.');
+    if (picked === '__new' && !typed) throw new Error(t('Type a name for your area, or pick one from the list.'));
     const row = {
       title: data.get('title').trim(),
       category: (picked === '__new' ? typed : picked) || null,
@@ -845,13 +846,13 @@ function goalDialog(goal) {
       times_per_week: habit.times || null,
       start_date: start,
     })));
-    if (added.error) return { error: new Error(`Your goal was saved, but its habits were not. ${friendly(added.error)}`) };
-    toast(`Goal added with ${example.habits.length} habits.`);
+    if (added.error) return { error: new Error(t('Your goal was saved, but its habits were not. {0}', friendly(added.error))) };
+    toast(t('Goal added with {0} habits.', example.habits.length));
     return added;
   }, goal ? [{
-    label: 'Archive goal',
+    label: t('Archive goal'),
     danger: true,
-    run: () => confirm('Archive this goal? Its habits are kept.') && run(() => sb.from('goals').update({ archived_at: new Date().toISOString() }).eq('id', goal.id), 'Goal archived.'),
+    run: () => confirm(t('Archive this goal? Its habits are kept.')) && run(() => sb.from('goals').update({ archived_at: new Date().toISOString() }).eq('id', goal.id), t('Goal archived.')),
   }] : []);
 }
 
@@ -860,9 +861,9 @@ function habitDialog(habit, goalId) {
   const days = habit ? habit.days : [0, 1, 2, 3, 4, 5, 6];
   const overLimit = !habit && state.habits.length >= HABIT_SOFT_LIMIT;
   const isQuit = !!habit && habit.kind === 'quit';
-  const titleInput = h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: habit ? habit.title : '', placeholder: isQuit ? 'No phone in bed' : 'Run 20 minutes' });
-  const cueField = field('When will you do it?', h('input', { class: 'input', name: 'cue', maxlength: 120, value: habit && habit.cue ? habit.cue : '', placeholder: 'After morning coffee' }));
-  const replacementField = field('What will you do instead?', h('input', { class: 'input', name: 'replacement', maxlength: 120, value: habit && habit.replacement ? habit.replacement : '', placeholder: 'Read 5 pages' }), 'Each day you confirm that you stayed clear.');
+  const titleInput = h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: habit ? habit.title : '', placeholder: isQuit ? t('No phone in bed') : t('Run 20 minutes') });
+  const cueField = field(t('When will you do it?'), h('input', { class: 'input', name: 'cue', maxlength: 120, value: habit && habit.cue ? habit.cue : '', placeholder: t('After morning coffee') }));
+  const replacementField = field(t('What will you do instead?'), h('input', { class: 'input', name: 'replacement', maxlength: 120, value: habit && habit.replacement ? habit.replacement : '', placeholder: t('Read 5 pages') }), t('Each day you confirm that you stayed clear.'));
   cueField.hidden = isQuit;
   replacementField.hidden = !isQuit;
   // Show the question that fits the kind of habit.
@@ -870,7 +871,7 @@ function habitDialog(habit, goalId) {
     const quit = event.target.value === 'quit';
     cueField.hidden = quit;
     replacementField.hidden = !quit;
-    titleInput.placeholder = quit ? 'No phone in bed' : 'Run 20 minutes';
+    titleInput.placeholder = quit ? t('No phone in bed') : t('Run 20 minutes');
     // Quit habits are confirmed day by day, so they keep fixed days.
     frequencyField.hidden = quit;
     measureField.hidden = quit;
@@ -884,20 +885,20 @@ function habitDialog(habit, goalId) {
   const hasTarget = !!habit && habit.target_count != null;
   const weekly = !!habit && habit.times_per_week != null;
   const targetRow = h('div', { class: 'row' },
-    h('div', { class: 'grow' }, field('Daily target', h('input', { class: 'input', name: 'target', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: hasTarget ? num(habit.target_count) : '', placeholder: '8' }))),
-    h('div', { class: 'grow' }, field('Unit', h('input', { class: 'input', name: 'unit', maxlength: 20, value: habit && habit.unit ? habit.unit : '', placeholder: 'glasses' }))),
+    h('div', { class: 'grow' }, field(t('Daily target'), h('input', { class: 'input', name: 'target', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: hasTarget ? num(habit.target_count) : '', placeholder: '8' }))),
+    h('div', { class: 'grow' }, field(t('Unit'), h('input', { class: 'input', name: 'unit', maxlength: 20, value: habit && habit.unit ? habit.unit : '', placeholder: 'glasses' }))),
   );
   targetRow.hidden = !hasTarget;
   const daysField = h('div', { class: 'field' },
-    h('span', { class: 'legend' }, 'Days'),
-    h('div', { class: 'days', role: 'group', 'aria-label': 'Days of the week' },
+    h('span', { class: 'legend' }, t('Days')),
+    h('div', { class: 'days', role: 'group', 'aria-label': t('Days of the week') },
       WEEK_ORDER.map((day) => h('label', {},
         h('input', { type: 'checkbox', name: 'days', value: day, checked: days.includes(day), 'aria-label': DAY_NAMES[day] }),
         DAY_LETTERS[day],
       )),
     ),
   );
-  const timesField = field('Times a week', h('input', { class: 'input', name: 'times', type: 'number', min: '1', max: '7', step: '1', inputmode: 'numeric', value: weekly ? habit.times_per_week : 3 }), 'Any days count. The week runs Monday to Sunday.');
+  const timesField = field(t('Times a week'), h('input', { class: 'input', name: 'times', type: 'number', min: '1', max: '7', step: '1', inputmode: 'numeric', value: weekly ? habit.times_per_week : 3 }), t('Any days count. The week runs Monday to Sunday.'));
   daysField.hidden = weekly;
   timesField.hidden = !weekly;
   const frequencyDays = h('input', { type: 'radio', name: 'frequency', value: 'days', checked: !weekly, onchange: () => setFrequency('days') });
@@ -909,40 +910,40 @@ function habitDialog(habit, goalId) {
     timesField.hidden = value !== 'weekly';
   }
   const frequencyField = h('div', { class: 'field' },
-    h('span', { class: 'legend' }, 'How often?'),
-    h('div', { class: 'choice', role: 'radiogroup', 'aria-label': 'How often?' },
-      h('label', {}, frequencyDays, 'On set days'),
-      h('label', {}, frequencyWeekly, 'Times a week'),
+    h('span', { class: 'legend' }, t('How often?')),
+    h('div', { class: 'choice', role: 'radiogroup', 'aria-label': t('How often?') },
+      h('label', {}, frequencyDays, t('On set days')),
+      h('label', {}, frequencyWeekly, t('Times a week')),
     ),
   );
   frequencyField.hidden = isQuit;
   const measureField = h('div', { class: 'field' },
-    h('span', { class: 'legend' }, 'How do you measure it?'),
-    h('div', { class: 'choice', role: 'radiogroup', 'aria-label': 'How do you measure it?' },
-      h('label', {}, h('input', { type: 'radio', name: 'measure', value: 'yesno', checked: !hasTarget, onchange: () => { targetRow.hidden = true; } }), 'Done or not'),
-      h('label', {}, h('input', { type: 'radio', name: 'measure', value: 'number', checked: hasTarget, onchange: () => { targetRow.hidden = false; } }), 'A number'),
+    h('span', { class: 'legend' }, t('How do you measure it?')),
+    h('div', { class: 'choice', role: 'radiogroup', 'aria-label': t('How do you measure it?') },
+      h('label', {}, h('input', { type: 'radio', name: 'measure', value: 'yesno', checked: !hasTarget, onchange: () => { targetRow.hidden = true; } }), t('Done or not')),
+      h('label', {}, h('input', { type: 'radio', name: 'measure', value: 'number', checked: hasTarget, onchange: () => { targetRow.hidden = false; } }), t('A number')),
     ),
-    h('p', { class: 'hint' }, h('span', { class: 'strong' }, 'Done or not: '), 'one tap marks the day done. Best for simple habits like making the bed.'),
-    h('p', { class: 'hint' }, h('span', { class: 'strong' }, 'A number: '), 'you set a daily amount, like 8 glasses or 20 minutes. You log how much you did, and the day is done when you reach the amount.'),
+    h('p', { class: 'hint' }, h('span', { class: 'strong' }, t('Done or not: ')), t('one tap marks the day done. Best for simple habits like making the bed.')),
+    h('p', { class: 'hint' }, h('span', { class: 'strong' }, t('A number: ')), t('you set a daily amount, like 8 glasses or 20 minutes. You log how much you did, and the day is done when you reach the amount.')),
   );
-  openDialog(habit ? 'Edit habit' : 'Add a habit', () => [
-    !habit && h('p', { class: 'muted' }, 'A habit is a small action you repeat. It appears on the Today screen on the days you pick, and you tap it there to check it off. Link it to a goal to see the two together.'),
-    overLimit && h('p', { class: 'notice' }, `You already have ${state.habits.length} active habits. A short list is easier to keep up.`),
+  openDialog(habit ? t('Edit habit') : t('Add a habit'), () => [
+    !habit && h('p', { class: 'muted' }, t('A habit is a small action you repeat. It appears on the Today screen on the days you pick, and you tap it there to check it off. Link it to a goal to see the two together.')),
+    overLimit && h('p', { class: 'notice' }, t('You already have {0} active habits. A short list is easier to keep up.', state.habits.length)),
     h('div', { class: 'field' },
-      h('span', { class: 'legend' }, 'What kind of habit?'),
-      h('div', { class: 'choice', role: 'radiogroup', 'aria-label': 'What kind of habit?' },
-        h('label', {}, h('input', { type: 'radio', name: 'kind', value: 'build', checked: !isQuit, onchange: syncKind }), 'Build'),
-        h('label', {}, h('input', { type: 'radio', name: 'kind', value: 'quit', checked: isQuit, onchange: syncKind }), 'Quit'),
+      h('span', { class: 'legend' }, t('What kind of habit?')),
+      h('div', { class: 'choice', role: 'radiogroup', 'aria-label': t('What kind of habit?') },
+        h('label', {}, h('input', { type: 'radio', name: 'kind', value: 'build', checked: !isQuit, onchange: syncKind }), t('Build')),
+        h('label', {}, h('input', { type: 'radio', name: 'kind', value: 'quit', checked: isQuit, onchange: syncKind }), t('Quit')),
       ),
-      h('p', { class: 'hint' }, h('span', { class: 'strong' }, 'Build: '), 'something you want to do more of, like running or reading. You check it off on the days you do it.'),
-      h('p', { class: 'hint' }, h('span', { class: 'strong' }, 'Quit: '), 'something you want to stop, like scrolling in bed. Each day you confirm that you stayed clear, and you name what you will do instead.'),
+      h('p', { class: 'hint' }, h('span', { class: 'strong' }, t('Build: ')), t('something you want to do more of, like running or reading. You check it off on the days you do it.')),
+      h('p', { class: 'hint' }, h('span', { class: 'strong' }, t('Quit: ')), t('something you want to stop, like scrolling in bed. Each day you confirm that you stayed clear, and you name what you will do instead.')),
     ),
-    field('Habit', titleInput, 'Keep it small enough to do on a bad day.'),
+    field(t('Habit'), titleInput, t('Keep it small enough to do on a bad day.')),
     cueField,
     replacementField,
-    field('Start date', h('input', { class: 'input', name: 'start', type: 'date', required: true, max: ymd(today()), value: habit && habit.start_date ? habit.start_date : ymd(today()) }), 'Set an earlier date to fill in days you have already done.'),
-    field('Goal', h('select', { class: 'input', name: 'goal' },
-      h('option', { value: '' }, 'No goal'),
+    field(t('Start date'), h('input', { class: 'input', name: 'start', type: 'date', required: true, max: ymd(today()), value: habit && habit.start_date ? habit.start_date : ymd(today()) }), t('Set an earlier date to fill in days you have already done.')),
+    field(t('Goal'), h('select', { class: 'input', name: 'goal' },
+      h('option', { value: '' }, t('No goal')),
       state.goals.map((goal) => h('option', { value: goal.id, selected: goal.id === selectedGoal }, goal.title)),
     )),
     (measureField.hidden = isQuit, measureField),
@@ -953,14 +954,14 @@ function habitDialog(habit, goalId) {
   ], (data) => {
     const isWeeklyChoice = data.get('kind') !== 'quit' && data.get('frequency') === 'weekly';
     const picked = isWeeklyChoice ? [0, 1, 2, 3, 4, 5, 6] : data.getAll('days').map(Number);
-    if (!picked.length) throw new Error('Pick at least one day.');
+    if (!picked.length) throw new Error(t('Pick at least one day.'));
     const times = parseInt(data.get('times'), 10);
-    if (isWeeklyChoice && !(times >= 1 && times <= 7)) throw new Error('Times a week must be between 1 and 7.');
+    if (isWeeklyChoice && !(times >= 1 && times <= 7)) throw new Error(t('Times a week must be between 1 and 7.'));
     const wantsNumber = data.get('kind') !== 'quit' && data.get('measure') === 'number';
     const target = parseFloat(data.get('target'));
-    if (wantsNumber && !(target > 0)) throw new Error('Type a daily target above 0, or choose "Done or not".');
+    if (wantsNumber && !(target > 0)) throw new Error(t('Type a daily target above 0, or choose "Done or not".'));
     const start = data.get('start');
-    if (!start || start > ymd(today())) throw new Error('Pick a start date that is today or earlier.');
+    if (!start || start > ymd(today())) throw new Error(t('Pick a start date that is today or earlier.'));
     const kind = data.get('kind') === 'quit' ? 'quit' : 'build';
     const row = {
       title: data.get('title').trim(),
@@ -976,56 +977,56 @@ function habitDialog(habit, goalId) {
     };
     return habit ? sb.from('habits').update(row).eq('id', habit.id) : sb.from('habits').insert(row);
   }, habit ? [{
-    label: 'Archive habit',
+    label: t('Archive habit'),
     danger: true,
-    run: () => confirm('Archive this habit? Its history is kept.') && run(() => sb.from('habits').update({ archived_at: new Date().toISOString() }).eq('id', habit.id), 'Habit archived.'),
+    run: () => confirm(t('Archive this habit? Its history is kept.')) && run(() => sb.from('habits').update({ archived_at: new Date().toISOString() }).eq('id', habit.id), t('Habit archived.')),
   }] : []);
 }
 
 // Sets a new password for the signed-in person. Used after a reset link and
 // from the account card. The password goes straight to Supabase.
 function passwordDialog() {
-  openDialog('Set a new password', () => [
-    field('New password', h('input', { class: 'input', name: 'password', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' }), 'At least 8 characters.'),
-    field('Type it again', h('input', { class: 'input', name: 'again', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' })),
+  openDialog(t('Set a new password'), () => [
+    field(t('New password'), h('input', { class: 'input', name: 'password', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' }), t('At least 8 characters.')),
+    field(t('Type it again'), h('input', { class: 'input', name: 'again', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' })),
   ], async (data) => {
-    if (data.get('password') !== data.get('again')) throw new Error('The two passwords do not match.');
+    if (data.get('password') !== data.get('again')) throw new Error(t('The two passwords do not match.'));
     const { error } = await sb.auth.updateUser({ password: data.get('password') });
     if (error) throw error;
-    toast('Your password has been changed.');
+    toast(t('Your password has been changed.'));
   });
 }
 
 // Changes the address used to sign in. Depending on the project's settings the
 // change is immediate, or it waits until a link sent to the new address is opened.
 function emailDialog() {
-  openDialog('Change your email', () => [
-    field('New email address', h('input', { class: 'input', name: 'email', type: 'email', required: true, autocomplete: 'email' }), `You currently sign in with ${state.user.email || 'no email'}.`),
+  openDialog(t('Change your email'), () => [
+    field(t('New email address'), h('input', { class: 'input', name: 'email', type: 'email', required: true, autocomplete: 'email' }), t('You currently sign in with {0}.', state.user.email || t('no email'))),
   ], async (data) => {
     const email = data.get('email').trim();
-    if (email.toLowerCase() === (state.user.email || '').toLowerCase()) throw new Error('That is already your email address.');
+    if (email.toLowerCase() === (state.user.email || '').toLowerCase()) throw new Error(t('That is already your email address.'));
     const { data: result, error } = await sb.auth.updateUser({ email }, { emailRedirectTo: `${location.origin}${location.pathname}` });
     if (error) throw error;
     const changed = result && result.user && (result.user.email || '').toLowerCase() === email.toLowerCase();
     if (changed) state.user = result.user;
-    toast(changed ? 'Your email address has been changed.' : `Check ${email} for a link to confirm the change. Until then you keep signing in with your current address.`);
-  }, [], { submitLabel: 'Change email' });
+    toast(changed ? t('Your email address has been changed.') : t('Check {0} for a link to confirm the change. Until then you keep signing in with your current address.', email));
+  }, [], { submitLabel: t('Change email') });
 }
 
 // Permanently deletes the signed-in person's account and everything in it.
 function deleteAccountDialog() {
   const ownsShared = state.groups.some((group) => group.owner_id === state.user.id && state.members.some((m) => m.group_id === group.id && m.user_id !== state.user.id));
-  openDialog('Delete your account', () => [
-    h('p', {}, 'This permanently deletes your account and everything in it: your goals, habits, check-ins, notes, reviews and photo. It cannot be undone.'),
-    ownsShared && h('p', { class: 'notice' }, 'Groups you own that have other members are handed to the longest-standing member. Groups with only you in them are deleted.'),
-    field('Type DELETE to confirm', h('input', { class: 'input', name: 'confirm', required: true, autocomplete: 'off', autocapitalize: 'characters' })),
+  openDialog(t('Delete your account'), () => [
+    h('p', {}, t('This permanently deletes your account and everything in it: your goals, habits, check-ins, notes, reviews and photo. It cannot be undone.')),
+    ownsShared && h('p', { class: 'notice' }, t('Groups you own that have other members are handed to the longest-standing member. Groups with only you in them are deleted.')),
+    field(t('Type DELETE to confirm'), h('input', { class: 'input', name: 'confirm', required: true, autocomplete: 'off', autocapitalize: 'characters' })),
   ], async (data) => {
-    if (data.get('confirm').trim().toUpperCase() !== 'DELETE') throw new Error('Type the word DELETE to confirm.');
+    if (data.get('confirm').trim().toUpperCase() !== 'DELETE') throw new Error(t('Type the word DELETE to confirm.'));
     // The photo goes first, while the account can still remove it. If that fails, nothing is deleted.
     const photo = state.profile ? state.profile.avatar_path : null;
     if (photo) {
       const removed = await sb.storage.from('avatars').remove([photo]);
-      if (removed.error) throw new Error(`Your photo could not be removed, so nothing was deleted. ${friendly(removed.error)}`);
+      if (removed.error) throw new Error(t('Your photo could not be removed, so nothing was deleted. {0}', friendly(removed.error)));
     }
     const { error } = await sb.rpc('delete_my_account');
     if (error) {
@@ -1035,25 +1036,25 @@ function deleteAccountDialog() {
     }
     try { await sb.auth.signOut({ scope: 'local' }); } catch { /* the account is already gone */ }
     setUser(null);
-    toast('Your account has been deleted.');
-  }, [], { submitLabel: 'Delete my account', danger: true });
+    toast(t('Your account has been deleted.'));
+  }, [], { submitLabel: t('Delete my account'), danger: true });
 }
 
 function nameDialog() {
-  openDialog('Your nickname', () => [
-    field('Nickname', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: state.profile ? state.profile.display_name : '' }), 'This is what your group sees. It does not have to be your real name.'),
+  openDialog(t('Your nickname'), () => [
+    field(t('Nickname'), h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: state.profile ? state.profile.display_name : '' }), t('This is what your group sees. It does not have to be your real name.')),
   ], (data) => sb.from('profiles').update({ display_name: data.get('name').trim() }).eq('id', state.user.id));
 }
 
 // Only the person who started a group can rename it. The invite link and code stay the same.
 function groupNameDialog(group) {
-  openDialog('Rename group', () => [
-    field('Group name', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: group.name }), 'Everyone in the group sees the new name. Your invite link keeps working.'),
+  openDialog(t('Rename group'), () => [
+    field(t('Group name'), h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: group.name }), t('Everyone in the group sees the new name. Your invite link keeps working.')),
   ], async (data) => {
     const name = data.get('name').trim();
-    if (!name) return { error: new Error('Enter a group name.') };
+    if (!name) return { error: new Error(t('Enter a group name.')) };
     const result = await sb.from('groups').update({ name }).eq('id', group.id);
-    if (!result.error) toast('Group renamed.');
+    if (!result.error) toast(t('Group renamed.'));
     return result;
   });
 }
@@ -1076,7 +1077,7 @@ function todayScreen() {
   const shown = state.habits.filter((habit) => isPlanned(habit, day));
   const counted = shown.filter((habit) => countsOn(habit, day, doneSet(habit.id), skipSet(habit.id)));
   const doneCount = counted.filter((habit) => doneSet(habit.id).has(key)).length;
-  const dateLabel = day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const dateLabel = day.toLocaleDateString(LOCALE, { weekday: 'short', month: 'short', day: 'numeric' });
   const go = (target) => { state.viewDay = target.getTime() === now.getTime() ? null : target; render(); };
 
   const monday = mondayOf(day);
@@ -1097,7 +1098,7 @@ function todayScreen() {
     return h('button', {
       class: 'weekday', type: 'button', disabled: isFuture || weekDay < earliest,
       'aria-pressed': String(weekDay.getTime() === day.getTime()),
-      'aria-label': `${DAY_NAMES[dow]}: ${isFuture ? 'not yet' : `${done} of ${planned.length} done`}`,
+      'aria-label': `${DAY_NAMES[dow]}: ${isFuture ? t('not yet') : t('{0} of {1} done', done, planned.length)}`,
       onclick: () => go(weekDay),
     },
       h('span', { class: `d${isNow ? ' now' : ''}` }, DAY_LETTERS[dow]),
@@ -1107,7 +1108,7 @@ function todayScreen() {
 
   const noteInput = h('input', {
     class: 'input', id: 'note', type: 'text', maxlength: 500, value: state.notes.get(key) || '',
-    placeholder: 'What helped, or what got in the way?',
+    placeholder: t('What helped, or what got in the way?'),
     onchange: (event) => saveNote(key, event.target.value),
   });
 
@@ -1128,14 +1129,14 @@ function todayScreen() {
     const unit = habit.unit ? ` ${habit.unit}` : '';
     const goal = habit.goal_id ? state.goals.find((item) => item.id === habit.goal_id) : null;
     const details = [];
-    if (counts) details.push(`${num(amount)} of ${num(habit.target_count)}${unit}`);
-    if (weekly) details.push(`${week.done} of ${week.planned} this week`);
-    if (isQuit) details.push(habit.replacement ? `Instead: ${habit.replacement}` : 'Tap to confirm you stayed clear');
+    if (counts) details.push(t('{0} of {1}{2}', num(amount), num(habit.target_count), unit));
+    if (weekly) details.push(t('{0} of {1} this week', week.done, week.planned));
+    if (isQuit) details.push(habit.replacement ? t('Instead: {0}', habit.replacement) : t('Tap to confirm you stayed clear'));
     else if (habit.cue) details.push(habit.cue);
     return h('div', { class: 'habit-row' },
       h('button', {
         class: `habit${skipped ? ' skipped' : ''}${metThisWeek ? ' met' : ''}`, type: 'button', 'aria-pressed': String(done),
-        'aria-label': isQuit ? `${habit.title}: ${done ? 'stayed clear' : 'not confirmed'}` : counts ? `${habit.title}: ${num(amount)} of ${num(habit.target_count)}${unit}. Type an amount` : null,
+        'aria-label': isQuit ? `${habit.title}: ${done ? t('stayed clear') : t('not confirmed')}` : counts ? t('{0}: {1} of {2}{3}. Type an amount', habit.title, num(amount), num(habit.target_count), unit) : null,
         onclick: () => (counts ? amountDialog(habit, day) : toggleCheckin(habit, key)),
       },
         h('span', { class: 'box' }, icon(skipped ? 'skip' : 'check', 16, 2.5)),
@@ -1144,63 +1145,63 @@ function todayScreen() {
           details.length > 0 && h('span', { class: 'cue' }, details.join(' · ')),
           goal && h('span', { class: 'goal-tag' }, icon('goals', 13, 2), h('span', {}, goal.title)),
         ),
-        skipped && h('span', { class: 'badge neutral' }, 'Skipped'),
-        metThisWeek && h('span', { class: 'badge neutral' }, 'Week done'),
-        short && h('span', { class: 'badge warning' }, `Last week ${short.done} of ${short.target}`),
-        missed > 0 && h('span', { class: 'badge warning' }, `${isQuit ? 'Not logged' : 'Missed'} ${missed} ${missed === 1 ? 'day' : 'days'}`),
+        skipped && h('span', { class: 'badge neutral' }, t('Skipped')),
+        metThisWeek && h('span', { class: 'badge neutral' }, t('Week done')),
+        short && h('span', { class: 'badge warning' }, t('Last week {0} of {1}', short.done, short.target)),
+        missed > 0 && h('span', { class: 'badge warning' }, `${isQuit ? t('Not logged') : t('Missed')} ${missed} ${tn(missed, 'day')}`),
       ),
-      counts && h('button', { class: 'more step', type: 'button', 'aria-label': `One less for ${habit.title}`, disabled: amount <= 0, onclick: () => setAmount(habit, key, amount - 1) }, icon('minus', 20, 2)),
-      counts && h('button', { class: 'more step', type: 'button', 'aria-label': `One more for ${habit.title}`, onclick: () => setAmount(habit, key, amount + 1) }, icon('plus', 20, 2)),
-      h('button', { class: 'more menu', type: 'button', 'aria-label': `More options for ${habit.title}`, onclick: () => habitMenu(habit, day) }, icon('moreV', 18, 2)),
+      counts && h('button', { class: 'more step', type: 'button', 'aria-label': t('One less for {0}', habit.title), disabled: amount <= 0, onclick: () => setAmount(habit, key, amount - 1) }, icon('minus', 20, 2)),
+      counts && h('button', { class: 'more step', type: 'button', 'aria-label': t('One more for {0}', habit.title), onclick: () => setAmount(habit, key, amount + 1) }, icon('plus', 20, 2)),
+      h('button', { class: 'more menu', type: 'button', 'aria-label': t('More options for {0}', habit.title), onclick: () => habitMenu(habit, day) }, icon('moreV', 18, 2)),
     );
   };
 
   return h('main', { class: 'screen' },
     h('div', { class: 'hero' },
       h('div', { class: 'row between' },
-        h('p', { class: 'label' }, `${dateLabel} · Week ${isoWeek(day)}`),
+        h('p', { class: 'label' }, t('{0} · Week {1}', dateLabel, isoWeek(day))),
         h('div', { class: 'daynav' },
-          h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Previous day', disabled: addDays(day, -1) < earliest, onclick: () => go(addDays(day, -1)) }, icon('prev', 22, 2)),
-          h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Next day', disabled: isToday, onclick: () => go(addDays(day, 1)) }, icon('next', 22, 2)),
+          h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Previous day'), disabled: addDays(day, -1) < earliest, onclick: () => go(addDays(day, -1)) }, icon('prev', 22, 2)),
+          h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Next day'), disabled: isToday, onclick: () => go(addDays(day, 1)) }, icon('next', 22, 2)),
         ),
       ),
       h('div', { class: 'head' },
-        h('h1', { class: 'title' }, isToday ? 'Today' : DAY_NAMES[day.getDay()]),
-        counted.length ? h('p', { class: 'count' }, h('b', {}, doneCount), h('span', { class: 'muted' }, `of ${counted.length} done`)) : null,
+        h('h1', { class: 'title' }, isToday ? t('Today') : DAY_NAMES[day.getDay()]),
+        counted.length ? h('p', { class: 'count' }, h('b', {}, doneCount), h('span', { class: 'muted' }, t('of {0} done', counted.length))) : null,
       ),
-      counted.length > 0 && counted.length <= 8 && h('div', { class: 'segments', role: 'img', 'aria-label': `${doneCount} of ${counted.length} habits done` },
+      counted.length > 0 && counted.length <= 8 && h('div', { class: 'segments', role: 'img', 'aria-label': t('{0} of {1} habits done', doneCount, counted.length) },
         counted.map((_, i) => h('span', { class: i < doneCount ? 'on' : '' })),
       ),
-      !isToday && h('button', { class: 'btn small backtoday', type: 'button', onclick: () => go(now) }, 'Back to today'),
+      !isToday && h('button', { class: 'btn small backtoday', type: 'button', onclick: () => go(now) }, t('Back to today')),
     ),
     isToday && reviewDue(now) && h('section', { class: 'card' },
       h('div', {},
-        h('h2', { class: 'card-title' }, 'Review your week'),
-        h('p', { class: 'small muted' }, 'Five minutes: see how the week went and pick one thing to change.'),
+        h('h2', { class: 'card-title' }, t('Review your week')),
+        h('p', { class: 'small muted' }, t('Five minutes: see how the week went and pick one thing to change.')),
       ),
-      h('button', { class: 'btn primary', type: 'button', onclick: () => reviewDialog(reviewWeek(now)) }, 'Start the review'),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => reviewDialog(reviewWeek(now)) }, t('Start the review')),
     ),
     h('section', { class: 'stack' },
-      h('h2', { class: 'label' }, 'Habits'),
-      !state.habits.length && emptyState('No habits yet. Start with one goal and one small habit.', 'Set up a goal', () => { state.tab = 'goals'; render(); }),
-      state.habits.length > 0 && !building.length && h('p', { class: 'muted' }, isToday ? 'Nothing is scheduled for today.' : 'Nothing was scheduled for this day.'),
+      h('h2', { class: 'label' }, t('Habits')),
+      !state.habits.length && emptyState(t('No habits yet. Start with one goal and one small habit.'), t('Set up a goal'), () => { state.tab = 'goals'; render(); }),
+      state.habits.length > 0 && !building.length && h('p', { class: 'muted' }, isToday ? t('Nothing is scheduled for today.') : t('Nothing was scheduled for this day.')),
       building.map(habitRow),
     ),
     anyDay.length > 0 && h('section', { class: 'stack' },
-      h('h2', { class: 'label' }, 'Any day this week'),
+      h('h2', { class: 'label' }, t('Any day this week')),
       anyDay.map(habitRow),
     ),
     quitting.length > 0 && h('section', { class: 'stack' },
-      h('h2', { class: 'label' }, 'Staying clear of'),
+      h('h2', { class: 'label' }, t('Staying clear of')),
       quitting.map(habitRow),
     ),
     state.habits.length > 0 && h('section', { class: 'stack' },
-      h('h2', { class: 'label' }, isToday ? 'This week' : 'That week'),
+      h('h2', { class: 'label' }, isToday ? t('This week') : t('That week')),
       h('div', { class: 'week' }, week),
-      h('p', { class: 'hint' }, 'A filled day is a kept day: at least 60% of its habits done. Today stays yellow until you keep it. Tap a day to check off something you forgot.'),
+      h('p', { class: 'hint' }, t('A filled day is a kept day: at least 60% of its habits done. Today stays yellow until you keep it. Tap a day to check off something you forgot.')),
     ),
     h('div', { class: 'field' },
-      h('label', { for: 'note' }, isToday ? 'One line about today' : 'One line about this day'),
+      h('label', { for: 'note' }, isToday ? t('One line about today') : t('One line about this day')),
       noteInput,
     ),
   );
@@ -1208,11 +1209,11 @@ function todayScreen() {
 
 function habitLine(habit) {
   const progress = weekProgress(habit, doneSet(habit.id), today(), skipSet(habit.id));
-  return h('button', { class: 'line', type: 'button', onclick: () => habitDialog(habit), 'aria-label': `Edit habit: ${habit.title}` },
+  return h('button', { class: 'line', type: 'button', onclick: () => habitDialog(habit), 'aria-label': t('Edit habit: {0}', habit.title) },
     h('span', { class: 'name' }, habit.title),
     h('span', { class: 'row', style: 'gap: 8px' },
-      habit.kind === 'quit' && h('span', { class: 'badge neutral' }, 'Quit'),
-      h('span', { class: 'meta' }, `${progress.done} of ${progress.planned} this week`),
+      habit.kind === 'quit' && h('span', { class: 'badge neutral' }, t('Quit')),
+      h('span', { class: 'meta' }, t('{0} of {1} this week', progress.done, progress.planned)),
     ),
   );
 }
@@ -1220,14 +1221,14 @@ function habitLine(habit) {
 function goalsScreen() {
   const goalIds = new Set(state.goals.map((goal) => goal.id));
   const loose = state.habits.filter((habit) => !goalIds.has(habit.goal_id));
-  const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const count = (n, word) => `${n} ${tn(n, word)}`;
 
   // Goals are grouped by area: the built-in areas first, then the person's own, then goals with none.
   const showAreas = state.goals.some((goal) => goal.category);
   const names = [...AREAS, ...customAreas()].filter((area) => state.goals.some((goal) => goal.category === area));
   const areaGroups = names.map((name) => ({ name, goals: state.goals.filter((goal) => goal.category === name) }));
   const unsorted = state.goals.filter((goal) => !goal.category);
-  if (unsorted.length) areaGroups.push({ name: 'No area', goals: unsorted });
+  if (unsorted.length) areaGroups.push({ name: t('No area'), goals: unsorted });
 
   const goalCard = (goal) => {
     const habits = state.habits.filter((habit) => habit.goal_id === goal.id);
@@ -1237,17 +1238,17 @@ function goalsScreen() {
     return h('section', { class: 'card' },
       h('h3', { class: 'card-title' }, goal.title),
       hasTarget && h('div', { class: 'progress' },
-        h('div', { class: 'bar', role: 'img', 'aria-label': `${percent}% of the way` }, h('i', { style: `width: ${percent}%` })),
-        h('span', { class: 'small strong' }, `${Number(goal.current_value)} of ${Number(goal.target_value)}${unit}`),
+        h('div', { class: 'bar', role: 'img', 'aria-label': t('{0}% of the way', percent) }, h('i', { style: `width: ${percent}%` })),
+        h('span', { class: 'small strong' }, t('{0} of {1}{2}', Number(goal.current_value), Number(goal.target_value), unit)),
       ),
       h('hr', { class: 'divider' }),
       h('div', {},
         habits.map(habitLine),
-        !habits.length && h('p', { class: 'small muted' }, 'No habits linked to this goal yet.'),
+        !habits.length && h('p', { class: 'small muted' }, t('No habits linked to this goal yet.')),
       ),
       h('div', { class: 'row between' },
-        h('button', { class: 'btn ghost small', type: 'button', onclick: () => habitDialog(null, goal.id) }, icon('plus', 18), 'Add habit'),
-        h('button', { class: 'btn ghost small', type: 'button', onclick: () => goalDialog(goal) }, hasTarget ? 'Update goal' : 'Edit goal'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: () => habitDialog(null, goal.id) }, icon('plus', 18), t('Add habit')),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: () => goalDialog(goal) }, hasTarget ? t('Update goal') : t('Edit goal')),
       ),
     );
   };
@@ -1255,21 +1256,21 @@ function goalsScreen() {
   return h('main', { class: 'screen' },
     h('div', {},
       h('p', { class: 'label' }, `${count(state.goals.length, 'goal')} · ${count(state.habits.length, 'habit')}`),
-      h('h1', { class: 'title' }, 'Your goals'),
+      h('h1', { class: 'title' }, t('Your goals')),
     ),
     h('div', { class: 'stack' },
-      h('button', { class: 'btn primary block', type: 'button', onclick: () => goalDialog(null) }, icon('plus'), 'Add a goal'),
-      h('button', { class: 'btn secondary block', type: 'button', onclick: () => habitDialog(null, null) }, icon('plus'), 'Add a habit without a goal'),
+      h('button', { class: 'btn primary block', type: 'button', onclick: () => goalDialog(null) }, icon('plus'), t('Add a goal')),
+      h('button', { class: 'btn secondary block', type: 'button', onclick: () => habitDialog(null, null) }, icon('plus'), t('Add a habit without a goal')),
     ),
-    !state.goals.length && !state.habits.length && emptyState('Pick one goal for the year, then add a small habit that moves it forward.'),
+    !state.goals.length && !state.habits.length && emptyState(t('Pick one goal for the year, then add a small habit that moves it forward.')),
     h('div', { class: 'stack-lg' },
       areaGroups.map((group) => [
-        showAreas && h('h2', { class: 'area-head' }, group.name),
+        showAreas && h('h2', { class: 'area-head' }, t(group.name)),
         group.goals.map(goalCard),
       ]),
-      loose.length > 0 && showAreas && h('h2', { class: 'area-head' }, 'Not linked to a goal'),
+      loose.length > 0 && showAreas && h('h2', { class: 'area-head' }, t('Not linked to a goal')),
       loose.length > 0 && h('section', { class: 'card' },
-        h('h2', { class: 'card-title' }, 'Other habits'),
+        h('h2', { class: 'card-title' }, t('Other habits')),
         h('div', {}, loose.map(habitLine)),
       ),
     ),
@@ -1291,7 +1292,7 @@ function reviewDue(now) {
 
 function weekLabel(monday) {
   const options = { month: 'short', day: 'numeric' };
-  return `${monday.toLocaleDateString('en-US', options)} to ${addDays(monday, 6).toLocaleDateString('en-US', options)}`;
+  return t('{0} to {1}', monday.toLocaleDateString(LOCALE, options), addDays(monday, 6).toLocaleDateString(LOCALE, options));
 }
 
 function reviewDialog(monday) {
@@ -1312,33 +1313,33 @@ function reviewDialog(monday) {
   const monthly = now.getDate() <= 7 && state.habits.length > 0;
   const area = (name, label, placeholder) => field(label, h('textarea', { class: 'input area', name, maxlength: 1000, rows: 2, placeholder }, saved[name] || ''));
 
-  openDialog(`Week of ${weekLabel(monday)}`, () => [
+  openDialog(t('Week of {0}', weekLabel(monday)), () => [
     h('div', { class: 'stack' },
-      h('p', {}, h('span', { class: 'strong' }, `${kept} of ${counted} days kept. `), h('span', { class: 'muted' }, 'A day is kept when at least 60% of its habits are done.')),
+      h('p', {}, h('span', { class: 'strong' }, t('{0} of {1} days kept. ', kept, counted)), h('span', { class: 'muted' }, t('A day is kept when at least 60% of its habits are done.'))),
       lines.map((line) => h('div', { class: 'shared-line' },
         h('span', { style: 'overflow-wrap: anywhere' }, line.habit.title),
-        h('span', { class: 'small muted', style: 'white-space: nowrap' }, `${line.done} of ${line.planned}`),
+        h('span', { class: 'small muted', style: 'white-space: nowrap' }, t('{0} of {1}', line.done, line.planned)),
       )),
-      strongest && h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Strongest: '), strongest.habit.title),
-      weakest && h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Needs attention: '), weakest.habit.title),
+      strongest && h('p', { class: 'small' }, h('span', { class: 'strong' }, t('Strongest: ')), strongest.habit.title),
+      weakest && h('p', { class: 'small' }, h('span', { class: 'strong' }, t('Needs attention: ')), weakest.habit.title),
     ),
     notes.length > 0 && h('div', { class: 'stack' },
-      h('p', { class: 'label' }, 'Your notes this week'),
+      h('p', { class: 'label' }, t('Your notes this week')),
       notes.map((note) => h('p', { class: 'small', style: 'overflow-wrap: anywhere' }, h('span', { class: 'strong' }, `${DAY_NAMES[note.day.getDay()].slice(0, 3)}: `), note.text)),
     ),
-    area('worked', 'What worked?', 'Running right after coffee'),
-    area('blocked', 'What got in the way?', 'Late nights'),
-    area('next_change', 'One change for next week', 'Lay out my shoes the night before'),
+    area('worked', t('What worked?'), t('Running right after coffee')),
+    area('blocked', t('What got in the way?'), t('Late nights')),
+    area('next_change', t('One change for next week'), t('Lay out my shoes the night before')),
     monthly && h('div', { class: 'stack' },
-      h('p', { class: 'label' }, 'Monthly reset'),
-      h('p', { class: 'hint' }, 'A new month is a good time to keep, shrink or drop each habit.'),
+      h('p', { class: 'label' }, t('Monthly reset')),
+      h('p', { class: 'hint' }, t('A new month is a good time to keep, shrink or drop each habit.')),
       state.habits.map((habit) => field(habit.title, h('select', { class: 'input', name: `reset-${habit.id}` },
-        h('option', { value: 'keep' }, 'Keep as it is'),
-        h('option', { value: 'shrink' }, 'Make it smaller'),
-        h('option', { value: 'drop' }, 'Drop it (history is kept)'),
+        h('option', { value: 'keep' }, t('Keep as it is')),
+        h('option', { value: 'shrink' }, t('Make it smaller')),
+        h('option', { value: 'drop' }, t('Drop it (history is kept)')),
       ))),
     ),
-    h('p', { class: 'hint' }, 'Reviews are private. They are never shared with a group.'),
+    h('p', { class: 'hint' }, t('Reviews are private. They are never shared with a group.')),
   ], async (data) => {
     const text = (name) => (data.get(name) || '').trim() || null;
     const result = await sb.from('reviews').upsert({
@@ -1355,7 +1356,7 @@ function reviewDialog(monday) {
       }
       shrinkQueue.push(...state.habits.filter((habit) => data.get(`reset-${habit.id}`) === 'shrink').map((habit) => habit.id));
     }
-    toast('Review saved.');
+    toast(t('Review saved.'));
   });
 }
 
@@ -1384,41 +1385,41 @@ function monthView(first, now) {
     }
     const done = cells.filter((cell) => cell === 'done').length;
     const planned = done + cells.filter((cell) => cell === 'missed' || cell === 'partial').length;
-    const summary = isWeekly(habit) ? `${done} ${done === 1 ? 'time' : 'times'}` : `${done} of ${planned} days`;
+    const summary = isWeekly(habit) ? `${done} ${tn(done, 'time')}` : t('{0} of {1} days', done, planned);
     return h('div', { class: 'stack', style: 'gap: 6px' },
       h('div', { class: 'shared-line' },
         h('span', { class: 'heading-sm', style: 'overflow-wrap: anywhere' }, habit.title),
         h('span', { class: 'small muted', style: 'white-space: nowrap' }, summary),
       ),
-      strip(cells, `${habit.title}: ${summary} in this month`),
+      strip(cells, t('{0}: {1} in this month', habit.title, summary)),
     );
   });
 
   return [
     h('p', { class: 'stats' },
-      h('span', {}, keptCounted ? [h('b', { class: 'big' }, `${keptDone} of ${keptCounted}`), ' days kept'] : 'Nothing counted yet this month'),
+      h('span', {}, keptCounted ? [h('b', { class: 'big' }, t('{0} of {1}', keptDone, keptCounted)), t(' days kept')] : t('Nothing counted yet this month')),
     ),
     h('div', { class: 'card' },
       numbers,
       h('div', { class: 'stack', style: 'gap: 6px' },
         h('div', { class: 'shared-line' },
-          h('span', { class: 'heading-sm' }, 'All habits'),
-          h('span', { class: 'small muted', style: 'white-space: nowrap' }, 'kept days'),
+          h('span', { class: 'heading-sm' }, t('All habits')),
+          h('span', { class: 'small muted', style: 'white-space: nowrap' }, t('kept days')),
         ),
-        strip(kept, `All habits: ${keptDone} of ${keptCounted} days kept in this month`),
+        strip(kept, t('All habits: {0} of {1} days kept in this month', keptDone, keptCounted)),
       ),
       h('hr', { class: 'divider' }),
       rows,
     ),
     h('div', { class: 'legend' },
-      h('span', {}, h('i', { class: 'c done' }), 'Done'),
-      h('span', {}, h('i', { class: 'c partial' }), 'Part done'),
-      h('span', {}, h('i', { class: 'c missed' }), 'Missed'),
-      h('span', {}, h('i', { class: 'c skipped' }), 'Skipped'),
-      h('span', {}, h('i', { class: 'c today' }), 'Today'),
-      h('span', {}, h('i', { class: 'c ahead' }), 'Not planned or ahead'),
+      h('span', {}, h('i', { class: 'c done' }), t('Done')),
+      h('span', {}, h('i', { class: 'c partial' }), t('Part done')),
+      h('span', {}, h('i', { class: 'c missed' }), t('Missed')),
+      h('span', {}, h('i', { class: 'c skipped' }), t('Skipped')),
+      h('span', {}, h('i', { class: 'c today' }), t('Today')),
+      h('span', {}, h('i', { class: 'c ahead' }), t('Not planned or ahead')),
     ),
-    h('p', { class: 'hint' }, 'Each row is one habit and each square is one day of the month. In the "All habits" row, a filled day is a kept day: at least 60% of that day\'s habits done.'),
+    h('p', { class: 'hint' }, t('Each row is one habit and each square is one day of the month. In the "All habits" row, a filled day is a kept day: at least 60% of that day\'s habits done.')),
   ];
 }
 
@@ -1432,7 +1433,7 @@ function yearScreen() {
   const minOffset = (earliest.getFullYear() - now.getFullYear()) * 12 + (earliest.getMonth() - now.getMonth());
   if (state.monthOffset > 0 || state.monthOffset < minOffset) state.monthOffset = 0;
   const shown = new Date(now.getFullYear(), now.getMonth() + state.monthOffset, 1);
-  const monthName = shown.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const monthName = shown.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' });
   const move = (step) => () => { state.monthOffset += step; render(); };
   // The Year view can go back to the year of the first habit.
   const minYear = earliest.getFullYear() - now.getFullYear();
@@ -1445,26 +1446,26 @@ function yearScreen() {
   const head = h('div', { class: 'stack' },
     h('div', { class: 'row between' },
       h('div', { class: 'grow' },
-        h('p', { class: 'label' }, monthly || thisYear ? `Day ${dayOfYear(now)} of ${daysInYear(now.getFullYear())}` : 'A past year'),
+        h('p', { class: 'label' }, monthly || thisYear ? t('Day {0} of {1}', dayOfYear(now), daysInYear(now.getFullYear())) : t('A past year')),
         h('h1', { class: 'title' }, monthly ? monthName : String(year)),
       ),
       monthly && h('div', { class: 'daynav', style: 'margin: 0' },
-        h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Previous month', disabled: state.monthOffset <= minOffset, onclick: move(-1) }, icon('prev', 22, 2)),
-        h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Next month', disabled: state.monthOffset >= 0, onclick: move(1) }, icon('next', 22, 2)),
+        h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Previous month'), disabled: state.monthOffset <= minOffset, onclick: move(-1) }, icon('prev', 22, 2)),
+        h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Next month'), disabled: state.monthOffset >= 0, onclick: move(1) }, icon('next', 22, 2)),
       ),
       !monthly && minYear < 0 && h('div', { class: 'daynav', style: 'margin: 0' },
-        h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Previous year', disabled: state.yearOffset <= minYear, onclick: moveYear(-1) }, icon('prev', 22, 2)),
-        h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Next year', disabled: thisYear, onclick: moveYear(1) }, icon('next', 22, 2)),
+        h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Previous year'), disabled: state.yearOffset <= minYear, onclick: moveYear(-1) }, icon('prev', 22, 2)),
+        h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Next year'), disabled: thisYear, onclick: moveYear(1) }, icon('next', 22, 2)),
       ),
     ),
-    h('div', { class: 'switch', role: 'group', 'aria-label': 'Calendar view' },
-      h('button', { type: 'button', 'aria-pressed': String(monthly), onclick: () => { state.calendarView = 'month'; render(); } }, 'Month'),
-      h('button', { type: 'button', 'aria-pressed': String(!monthly), onclick: () => { state.calendarView = 'year'; render(); } }, 'Year'),
+    h('div', { class: 'switch', role: 'group', 'aria-label': t('Calendar view') },
+      h('button', { type: 'button', 'aria-pressed': String(monthly), onclick: () => { state.calendarView = 'month'; render(); } }, t('Month')),
+      h('button', { type: 'button', 'aria-pressed': String(!monthly), onclick: () => { state.calendarView = 'year'; render(); } }, t('Year')),
     ),
   );
   if (!state.habits.length || (!monthly && !all && !habit)) {
     return h('main', { class: 'screen' }, head,
-      emptyState('Your calendar fills in here, one square per day, once you have a habit.', 'Set up a goal', () => { state.tab = 'goals'; render(); }));
+      emptyState(t('Your calendar fills in here, one square per day, once you have a habit.'), t('Set up a goal'), () => { state.tab = 'goals'; render(); }));
   }
   const monthParts = monthly ? monthView(shown, now) : null;
   const wholeYear = all || !habit;
@@ -1485,56 +1486,56 @@ function yearScreen() {
     cells.push(h('span', { class: 'n' }, d === 1 || d % 5 === 0 ? d : ''));
     row.forEach((cell) => cells.push(h('span', { class: cell === 'none' ? '' : `c ${cell}` })));
   });
-  const rateLabel = all ? ' of days kept' : stats.unit === 'week' ? ' of weekly targets' : ' of days';
+  const rateLabel = all ? t(' of days kept') : stats.unit === 'week' ? t(' of weekly targets') : t(' of days');
   const reviewMonday = reviewWeek(now);
   // A review needs a week that had habits in it. A new account waits for its first one.
   const canReview = state.reviews.has(ymd(reviewMonday)) || habitsInWeek(reviewMonday).length > 0;
   const firstStart = state.habits.map(habitStart).sort((x, y) => x - y)[0];
   const firstReview = firstStart && addDays(mondayOf(firstStart), 6);
-  const reviewNote = canReview ? `Next up: ${weekLabel(reviewMonday)}.`
-    : firstReview ? `Your first review opens on ${firstReview.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}, at the end of your first week.`
-      : 'Add a habit, and your first review opens at the end of that week.';
+  const reviewNote = canReview ? t('Next up: {0}.', weekLabel(reviewMonday))
+    : firstReview ? t('Your first review opens on {0}, at the end of your first week.', firstReview.toLocaleDateString(LOCALE, { weekday: 'long', month: 'short', day: 'numeric' }))
+      : t('Add a habit, and your first review opens at the end of that week.');
   const reviews = [...state.reviews.entries()].sort((x, y) => (x[0] < y[0] ? 1 : -1));
 
   return h('main', { class: 'screen' },
     head,
     monthParts || [
     h('div', { class: 'chips' },
-      h('button', { class: 'chip', type: 'button', 'aria-pressed': String(all), onclick: () => { state.yearHabit = 'all'; render(); } }, 'All habits'),
+      h('button', { class: 'chip', type: 'button', 'aria-pressed': String(all), onclick: () => { state.yearHabit = 'all'; render(); } }, t('All habits')),
       state.habits.map((item) => h('button', {
         class: 'chip', type: 'button', 'aria-pressed': String(!all && item.id === habit.id),
         onclick: () => { state.yearHabit = item.id; render(); },
       }, item.title)),
     ),
     h('p', { class: 'stats' },
-      h('span', {}, stats.rate == null ? 'Nothing counted yet' : [h('b', { class: 'big' }, `${stats.rate}%`), rateLabel]),
-      h('span', {}, 'Best streak ', h('b', {}, `${allTime.best} ${allTime.unit}${allTime.best === 1 ? '' : 's'}`)),
+      h('span', {}, stats.rate == null ? t('Nothing counted yet') : [h('b', { class: 'big' }, `${stats.rate}%`), rateLabel]),
+      h('span', {}, t('Best streak '), h('b', {}, `${allTime.best} ${tn(allTime.best, allTime.unit)}`)),
     ),
     h('div', { class: 'card', style: 'padding: 12px 12px 12px 8px' },
-      h('div', { class: 'year', role: 'img', 'aria-label': `One square per day of ${year} for ${all ? 'all habits' : habit.title}: ${stats.done} of ${stats.total} counted` }, cells),
+      h('div', { class: 'year', role: 'img', 'aria-label': t('One square per day of {0} for {1}: {2} of {3} counted', year, all ? t('all habits') : habit.title, stats.done, stats.total) }, cells),
     ),
     h('div', { class: 'legend' },
-      h('span', {}, h('i', { class: 'c done' }), all ? 'Kept' : 'Done'),
-      h('span', {}, h('i', { class: 'c missed' }), all ? 'Not kept' : 'Missed'),
-      !all && h('span', {}, h('i', { class: 'c skipped' }), 'Skipped'),
-      h('span', {}, h('i', { class: 'c today' }), 'Today'),
-      h('span', {}, h('i', { class: 'c ahead' }), 'Not planned or ahead'),
+      h('span', {}, h('i', { class: 'c done' }), all ? t('Kept') : t('Done')),
+      h('span', {}, h('i', { class: 'c missed' }), all ? t('Not kept') : t('Missed')),
+      !all && h('span', {}, h('i', { class: 'c skipped' }), t('Skipped')),
+      h('span', {}, h('i', { class: 'c today' }), t('Today')),
+      h('span', {}, h('i', { class: 'c ahead' }), t('Not planned or ahead')),
     ),
-    all && h('p', { class: 'hint' }, 'A day is kept when at least 60% of that day\'s habits are done.'),
+    all && h('p', { class: 'hint' }, t('A day is kept when at least 60% of that day\'s habits are done.')),
     ],
     h('section', { class: 'card' },
       h('div', {},
-        h('h2', { class: 'card-title' }, 'Weekly reviews'),
+        h('h2', { class: 'card-title' }, t('Weekly reviews')),
         h('p', { class: 'small muted' }, reviewNote),
       ),
-      canReview && h('button', { class: 'btn secondary', type: 'button', onclick: () => reviewDialog(reviewMonday) }, state.reviews.has(ymd(reviewMonday)) ? 'Edit this review' : 'Review this week'),
+      canReview && h('button', { class: 'btn secondary', type: 'button', onclick: () => reviewDialog(reviewMonday) }, state.reviews.has(ymd(reviewMonday)) ? t('Edit this review') : t('Review this week')),
       reviews.map(([weekStart, review]) => h('details', { class: 'review' },
-        h('summary', {}, `Week of ${weekLabel(parseYmd(weekStart))}`),
+        h('summary', {}, t('Week of {0}', weekLabel(parseYmd(weekStart)))),
         h('div', { class: 'stack' },
-          review.worked && h('p', { class: 'small', style: 'overflow-wrap: anywhere' }, h('span', { class: 'strong' }, 'Worked: '), review.worked),
-          review.blocked && h('p', { class: 'small', style: 'overflow-wrap: anywhere' }, h('span', { class: 'strong' }, 'Got in the way: '), review.blocked),
-          review.next_change && h('p', { class: 'small', style: 'overflow-wrap: anywhere' }, h('span', { class: 'strong' }, 'Change: '), review.next_change),
-          !review.worked && !review.blocked && !review.next_change && h('p', { class: 'small muted' }, 'Saved without notes.'),
+          review.worked && h('p', { class: 'small', style: 'overflow-wrap: anywhere' }, h('span', { class: 'strong' }, t('Worked: ')), review.worked),
+          review.blocked && h('p', { class: 'small', style: 'overflow-wrap: anywhere' }, h('span', { class: 'strong' }, t('Got in the way: ')), review.blocked),
+          review.next_change && h('p', { class: 'small', style: 'overflow-wrap: anywhere' }, h('span', { class: 'strong' }, t('Change: ')), review.next_change),
+          !review.worked && !review.blocked && !review.next_change && h('p', { class: 'small muted' }, t('Saved without notes.')),
         ),
       )),
     ),
@@ -1567,7 +1568,7 @@ function appInviteLink() {
 function inviteGroupNote() {
   if (!state.groups.length) return null;
   if (!state.profile || !state.profile.share_progress) {
-    return h('p', { class: 'hint' }, 'Switch on "Share my progress" on the Group tab and your invite will also ask people to join your group.');
+    return h('p', { class: 'hint' }, t('Switch on "Share my progress" on the Group tab and your invite will also ask people to join your group.'));
   }
   const group = inviteGroup();
   const select = h('select', {
@@ -1575,21 +1576,21 @@ function inviteGroupNote() {
     onchange: (event) => { state.inviteGroupId = event.target.value; render(); },
   },
     state.groups.map((item) => h('option', { value: item.id, selected: group && group.id === item.id }, item.name)),
-    h('option', { value: 'none', selected: !group }, 'No group, just the app'),
+    h('option', { value: 'none', selected: !group }, t('No group, just the app')),
   );
-  return field('Also invite them to your group', select,
-    group ? `After they sign up, they are asked if they want to join "${group.name}".` : 'They will only be invited to the app.');
+  return field(t('Also invite them to your group'), select,
+    group ? t('After they sign up, they are asked if they want to join "{0}".', group.name) : t('They will only be invited to the app.'));
 }
 
 // The message people send with their invite. The link is added after it.
 const INVITE_MESSAGE = [
-  "I've started using Habit journal to keep up with my goals this year, and I'd like you to join me.",
+  t("I've started using Habit journal to keep up with my goals this year, and I'd like you to join me."),
   '',
-  '• It takes under 30 seconds a day: you just tick off your habits.',
-  "• Miss a day and it doesn't wipe your progress. It just nudges you not to miss twice.",
-  "• We can keep each other going. I'd only see how much of your plan you completed, never what your habits are.",
+  t('• It takes under 30 seconds a day: you just tick off your habits.'),
+  t("• Miss a day and it doesn't wipe your progress. It just nudges you not to miss twice."),
+  t("• We can keep each other going. I'd only see how much of your plan you completed, never what your habits are."),
   '',
-  "It's invite-only, and this link has my code:",
+  t("It's invite-only, and this link has my code:"),
 ].join('\n');
 
 // Copies the whole invite, message and link, ready to paste into an email or chat.
@@ -1597,9 +1598,9 @@ async function copyInviteMessage() {
   const message = `${INVITE_MESSAGE}\n${appInviteLink()}`;
   try {
     await navigator.clipboard.writeText(message);
-    toast('Invite copied. Paste it into an email or message.');
+    toast(t('Invite copied. Paste it into an email or message.'));
   } catch {
-    prompt('Copy this invite:', message);
+    prompt(t('Copy this invite:'), message);
   }
 }
 
@@ -1609,10 +1610,10 @@ async function shareAppInvite() {
     if (navigator.share) await navigator.share({ title: 'Habit journal', text: INVITE_MESSAGE, url: link });
     else {
       await navigator.clipboard.writeText(link);
-      toast('Invite link copied.');
+      toast(t('Invite link copied.'));
     }
   } catch (error) {
-    if (error && error.name !== 'AbortError') prompt('Copy this invite link:', link);
+    if (error && error.name !== 'AbortError') prompt(t('Copy this invite link:'), link);
   }
 }
 
@@ -1620,16 +1621,16 @@ async function copyInviteCode() {
   const code = state.profile ? state.profile.invite_code : '';
   try {
     await navigator.clipboard.writeText(code);
-    toast('Invite code copied.');
+    toast(t('Invite code copied.'));
   } catch {
-    prompt('Copy this invite code:', code);
+    prompt(t('Copy this invite code:'), code);
   }
 }
 
 // The invite for one group: the same message as the app invite, with the group named in it.
 function groupInviteMessage(group) {
   const lines = INVITE_MESSAGE.split('\n');
-  lines[lines.length - 1] = `It's invite-only. This link has my code and takes you to my group, "${group.name}":`;
+  lines[lines.length - 1] = t('It\'s invite-only. This link has my code and takes you to my group, "{0}":', group.name);
   return lines.join('\n');
 }
 
@@ -1644,44 +1645,44 @@ function groupInviteDialog(group) {
       toast(done);
       close();
     } catch {
-      prompt('Copy this:', text);
+      prompt(t('Copy this:'), text);
     }
   };
   const share = async () => {
     try {
       if (navigator.share) {
-        await navigator.share({ title: `Join ${group.name} on Habit journal`, text: message, url: link });
+        await navigator.share({ title: t('Join {0} on Habit journal', group.name), text: message, url: link });
         close();
       } else {
-        await copy(`${message}\n${link}`, 'Invite copied. Paste it into an email or message.');
+        await copy(`${message}\n${link}`, t('Invite copied. Paste it into an email or message.'));
       }
     } catch (error) {
-      if (error && error.name !== 'AbortError') prompt('Copy this invite:', `${message}\n${link}`);
+      if (error && error.name !== 'AbortError') prompt(t('Copy this invite:'), `${message}\n${link}`);
     }
   };
   const dialog = h('dialog', {},
     h('div', { class: 'stack-lg' },
       h('div', {},
-        h('h2', { class: 'card-title' }, `Invite to ${group.name}`),
-        h('p', { class: 'small muted' }, 'New people sign up with your code, then get asked to join this group. People who already have an account are asked to join it too.'),
+        h('h2', { class: 'card-title' }, t('Invite to {0}', group.name)),
+        h('p', { class: 'small muted' }, t('New people sign up with your code, then get asked to join this group. People who already have an account are asked to join it too.')),
       ),
-      h('div', { class: 'invite-text', 'aria-label': 'Invite message' }, `${message}\n${link}`),
+      h('div', { class: 'invite-text', 'aria-label': t('Invite message') }, `${message}\n${link}`),
       h('div', { class: 'stack' },
-        h('button', { class: 'btn primary block', type: 'button', onclick: share }, 'Share invite'),
+        h('button', { class: 'btn primary block', type: 'button', onclick: share }, t('Share invite')),
         h('div', { class: 'row' },
-          h('button', { class: 'btn secondary grow', type: 'button', onclick: () => copy(`${message}\n${link}`, 'Invite copied. Paste it into an email or message.') }, 'Copy invite'),
-          h('button', { class: 'btn secondary grow', type: 'button', onclick: () => copy(link, 'Invite link copied.') }, 'Copy link'),
+          h('button', { class: 'btn secondary grow', type: 'button', onclick: () => copy(`${message}\n${link}`, t('Invite copied. Paste it into an email or message.')) }, t('Copy invite')),
+          h('button', { class: 'btn secondary grow', type: 'button', onclick: () => copy(link, t('Invite link copied.')) }, t('Copy link')),
         ),
-        h('p', { class: 'hint' }, '"Copy invite" copies the message above with your link. "Copy link" copies only the link.'),
+        h('p', { class: 'hint' }, t('"Copy invite" copies the message above with your link. "Copy link" copies only the link.')),
         group.owner_id === state.user.id && h('button', {
           class: 'btn ghost block', type: 'button',
           onclick: async () => {
-            if (!confirm(`Make a new invite link for "${group.name}"? The old link and code stop working for anyone who has not joined yet.`)) return;
-            if (await run(() => sb.rpc('new_group_invite', { p_group: group.id }), 'New invite link made. The old one no longer works.')) { close(); refresh(); }
+            if (!confirm(t('Make a new invite link for "{0}"? The old link and code stop working for anyone who has not joined yet.', group.name))) return;
+            if (await run(() => sb.rpc('new_group_invite', { p_group: group.id }), t('New invite link made. The old one no longer works.'))) { close(); refresh(); }
           },
-        }, 'Make a new invite link'),
+        }, t('Make a new invite link')),
       ),
-      h('div', { class: 'actions' }, h('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Close')),
+      h('div', { class: 'actions' }, h('button', { class: 'btn ghost', type: 'button', onclick: close }, t('Close'))),
     ),
   );
   dialog.addEventListener('close', () => dialog.remove());
@@ -1701,7 +1702,7 @@ function progressRow(userId, name, row, hiddenText) {
       h('p', { class: 'heading-sm grow', style: 'overflow-wrap: anywhere' }, name),
     ),
     row
-      ? h('div', { class: 'statrow' }, stat('Today', row.day_pct), stat('This week', row.week_pct), stat('This month', row.month_pct))
+      ? h('div', { class: 'statrow' }, stat(t('Today'), row.day_pct), stat(t('This week'), row.week_pct), stat(t('This month'), row.month_pct))
       : h('p', { class: 'small muted' }, hiddenText),
   );
 }
@@ -1710,26 +1711,26 @@ function progressRow(userId, name, row, hiddenText) {
 // sharing member keeps their day.
 function streakBlock(streak) {
   if (!streak || streak.sharing_today < 2) {
-    return h('p', { class: 'small muted' }, 'A group streak starts once two members share their progress.');
+    return h('p', { class: 'small muted' }, t('A group streak starts once two members share their progress.'));
   }
-  const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
+  const days = (n) => `${n} ${tn(n, 'day')}`;
   return h('div', { class: 'streak' },
     h('div', {},
-      h('p', { class: 'label' }, 'Group streak'),
+      h('p', { class: 'label' }, t('Group streak')),
       h('p', { class: 'streak-num' }, days(streak.current_streak)),
     ),
     h('div', { class: 'small', style: 'text-align: right' },
-      h('p', {}, `${streak.kept_today} of ${streak.sharing_today} have kept today`),
-      h('p', { class: 'muted' }, `Best: ${days(streak.best_streak)}`),
+      h('p', {}, t('{0} of {1} have kept today', streak.kept_today, streak.sharing_today)),
+      h('p', { class: 'muted' }, t('Best: {0}', days(streak.best_streak))),
     ),
   );
 }
 
 // Ideas for a group name: some motivating, some funny.
 const GROUP_NAMES = [
-  'Small Steps Crew', 'Snooze Button Survivors', 'The 1% Club', 'Accountabilibuddies',
-  'Streak Squad', 'Couch to Legends', 'No Zero Days', 'Team Just Five Minutes',
-  'The Consistency Club', 'Tick Box Bandits', 'Better by Friday', 'Tomorrow Starts Today',
+  t('Small Steps Crew'), t('Snooze Button Survivors'), t('The 1% Club'), t('Accountabilibuddies'),
+  t('Streak Squad'), t('Couch to Legends'), t('No Zero Days'), t('Team Just Five Minutes'),
+  t('The Consistency Club'), t('Tick Box Bandits'), t('Better by Friday'), t('Tomorrow Starts Today'),
 ];
 
 function groupScreen() {
@@ -1745,13 +1746,13 @@ function groupScreen() {
       const name = new FormData(form).get('name').trim();
       if (!name) return;
       form.dataset.busy = '1';
-      const ok = await run(() => sb.from('groups').insert({ name }), 'Group created.');
+      const ok = await run(() => sb.from('groups').insert({ name }), t('Group created.'));
       delete form.dataset.busy;
       if (ok) refresh();
     },
   },
-    field('Start a group', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, placeholder: 'Group name' }),
-      'Need a name? Tap an idea to use it. You can still change it.'),
+    field(t('Start a group'), h('input', { class: 'input', name: 'name', required: true, maxlength: 60, placeholder: t('Group name') }),
+      t('Need a name? Tap an idea to use it. You can still change it.')),
     h('div', { class: 'chips' },
       [0, 1, 2, 3].map((offset) => {
         const idea = GROUP_NAMES[(state.nameIdeas + offset) % GROUP_NAMES.length];
@@ -1767,9 +1768,9 @@ function groupScreen() {
       h('button', {
         class: 'chip', type: 'button',
         onclick: () => { state.nameIdeas = (state.nameIdeas + 4) % GROUP_NAMES.length; render(); },
-      }, 'More ideas'),
+      }, t('More ideas')),
     ),
-    h('button', { class: 'btn secondary', type: 'submit' }, 'Create group'),
+    h('button', { class: 'btn secondary', type: 'submit' }, t('Create group')),
   );
   const joinForm = h('form', {
     class: 'stack',
@@ -1780,18 +1781,18 @@ function groupScreen() {
       const code = new FormData(form).get('code').trim();
       if (!code) return;
       form.dataset.busy = '1';
-      const ok = await run(() => sb.rpc('join_group', { code }), 'You joined the group.');
+      const ok = await run(() => sb.rpc('join_group', { code }), t('You joined the group.'));
       delete form.dataset.busy;
       if (ok) refresh();
     },
   },
-    field('Join with an invite code', h('input', { class: 'input code', name: 'code', required: true, maxlength: 40, autocapitalize: 'none', autocomplete: 'off', placeholder: 'Invite code' })),
-    h('button', { class: 'btn secondary', type: 'submit' }, 'Join group'),
+    field(t('Join with an invite code'), h('input', { class: 'input code', name: 'code', required: true, maxlength: 40, autocapitalize: 'none', autocomplete: 'off', placeholder: t('Invite code') })),
+    h('button', { class: 'btn secondary', type: 'submit' }, t('Join group')),
   );
 
   const loadNotice = state.groupError && h('section', { class: 'card' },
-    h('p', {}, "We couldn't load your groups just now. Your own journal is not affected."),
-    h('button', { class: 'btn secondary', type: 'button', onclick: refresh }, 'Try again'),
+    h('p', {}, t("We couldn't load your groups just now. Your own journal is not affected.")),
+    h('button', { class: 'btn secondary', type: 'button', onclick: refresh }, t('Try again')),
   );
   const groupCards = state.groups.map((group) => {
     const memberIds = state.members.filter((m) => m.group_id === group.id).map((m) => m.user_id);
@@ -1799,48 +1800,48 @@ function groupScreen() {
     return h('section', { class: 'card' },
       h('div', { class: 'row between' },
         h('div', { class: 'grow' },
-          h('p', { class: 'label green' }, `${memberIds.length} ${memberIds.length === 1 ? 'member' : 'members'}`),
+          h('p', { class: 'label green' }, `${memberIds.length} ${tn(memberIds.length, 'member')}`),
           h('h2', { class: 'card-title' }, group.name),
         ),
-        group.owner_id === me && h('button', { class: 'btn ghost small', type: 'button', 'aria-label': `Rename ${group.name}`, onclick: () => groupNameDialog(group) }, 'Rename'),
-        h('button', { class: 'btn secondary small', type: 'button', 'aria-label': `Invite people to ${group.name}`, onclick: () => groupInviteDialog(group) }, 'Invite'),
+        group.owner_id === me && h('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Rename {0}', group.name), onclick: () => groupNameDialog(group) }, t('Rename')),
+        h('button', { class: 'btn secondary small', type: 'button', 'aria-label': t('Invite people to {0}', group.name), onclick: () => groupInviteDialog(group) }, t('Invite')),
       ),
-      h('p', { class: 'small muted' }, 'Invite code: ', h('span', { class: 'code' }, group.invite_code)),
+      h('p', { class: 'small muted' }, t('Invite code: '), h('span', { class: 'code' }, group.invite_code)),
       streakBlock(state.streaks.get(group.id)),
       h('hr', { class: 'divider' }),
-      progressRow(me, `${state.profile ? state.profile.display_name : 'You'} (you)`, state.progress.get(me), ''),
-      !sharing && h('p', { class: 'small muted' }, 'Only you can see your numbers. Switch sharing on below to show them to the group.'),
+      progressRow(me, t('{0} (you)', state.profile ? state.profile.display_name : t('You')), state.progress.get(me), ''),
+      !sharing && h('p', { class: 'small muted' }, t('Only you can see your numbers. Switch sharing on below to show them to the group.')),
       others.map((id) => {
-        const name = state.profiles.get(id) || 'Member';
+        const name = state.profiles.get(id) || t('Member');
         return [
-          progressRow(id, name, state.progress.get(id), 'Progress not shared.'),
+          progressRow(id, name, state.progress.get(id), t('Progress not shared.')),
           group.owner_id === me && h('div', { class: 'row between' },
             h('span', {}),
             h('button', {
-              class: 'btn ghost small', type: 'button', 'aria-label': `Remove ${name} from ${group.name}`,
+              class: 'btn ghost small', type: 'button', 'aria-label': t('Remove {0} from {1}', name, group.name),
               onclick: async () => {
-                if (!confirm(`Remove ${name} from "${group.name}"? They can rejoin with the invite link unless you also make a new one.`)) return;
-                if (await run(() => sb.from('group_members').delete().eq('group_id', group.id).eq('user_id', id), `${name} was removed.`)) refresh();
+                if (!confirm(t('Remove {0} from "{1}"? They can rejoin with the invite link unless you also make a new one.', name, group.name))) return;
+                if (await run(() => sb.from('group_members').delete().eq('group_id', group.id).eq('user_id', id), t('{0} was removed.', name))) refresh();
               },
-            }, 'Remove from group'),
+            }, t('Remove from group')),
           ),
         ];
       }),
-      !others.length && h('p', { class: 'small muted' }, 'No one else has joined yet. Send the invite link to get started.'),
+      !others.length && h('p', { class: 'small muted' }, t('No one else has joined yet. Send the invite link to get started.')),
       h('div', { class: 'row between' },
         h('span', {}),
         h('button', {
           class: 'btn danger small', type: 'button',
           onclick: async () => {
             const isOwner = group.owner_id === me;
-            const message = isOwner ? 'Delete this group for everyone?' : 'Leave this group?';
+            const message = isOwner ? t('Delete this group for everyone?') : t('Leave this group?');
             if (!confirm(message)) return;
             const action = isOwner
               ? () => sb.from('groups').delete().eq('id', group.id)
               : () => sb.from('group_members').delete().eq('group_id', group.id).eq('user_id', me);
-            if (await run(action, isOwner ? 'Group deleted.' : 'You left the group.')) refresh();
+            if (await run(action, isOwner ? t('Group deleted.') : t('You left the group.'))) refresh();
           },
-        }, group.owner_id === me ? 'Delete group' : 'Leave group'),
+        }, group.owner_id === me ? t('Delete group') : t('Leave group')),
       ),
     );
   });
@@ -1851,50 +1852,50 @@ function groupScreen() {
         type: 'checkbox', checked: sharing,
         onchange: async (event) => {
           const share = event.target.checked;
-          if (await run(() => sb.rpc('set_sharing', { p_share: share, p_today: ymd(today()) }), share ? 'Your progress is now shared.' : 'Your progress is now private.')) refresh();
+          if (await run(() => sb.rpc('set_sharing', { p_share: share, p_today: ymd(today()) }), share ? t('Your progress is now shared.') : t('Your progress is now private.'))) refresh();
           else event.target.checked = !share;
         },
       }),
       h('span', {},
-        h('span', { class: 'strong' }, 'Share my progress with my groups'),
-        h('span', { class: 'hint' }, 'Members see three percentages: today, this week and this month. Your kept days also count toward the group streak. They never see your habits, goals or notes.'),
+        h('span', { class: 'strong' }, t('Share my progress with my groups')),
+        h('span', { class: 'hint' }, t('Members see three percentages: today, this week and this month. Your kept days also count toward the group streak. They never see your habits, goals or notes.')),
       ),
     ),
     h('hr', { class: 'divider' }),
     h('div', { class: 'stack' },
-      h('h2', { class: 'card-title' }, 'What your group sees'),
+      h('h2', { class: 'card-title' }, t('What your group sees')),
       h('p', { class: 'small muted' }, sharing
-        ? 'This is how you appear to other members right now.'
-        : 'This is how you appear to other members right now, with sharing switched off.'),
-      h('div', { class: 'preview', 'aria-label': 'Preview of how other members see you' },
-        progressRow(me, state.profile ? state.profile.display_name : 'You', sharing ? state.progress.get(me) : null, 'Progress not shared.'),
+        ? t('This is how you appear to other members right now.')
+        : t('This is how you appear to other members right now, with sharing switched off.')),
+      h('div', { class: 'preview', 'aria-label': t('Preview of how other members see you') },
+        progressRow(me, state.profile ? state.profile.display_name : t('You'), sharing ? state.progress.get(me) : null, t('Progress not shared.')),
       ),
     ),
     h('div', { class: 'stack' },
-      h('p', { class: 'heading-sm' }, 'Members can see'),
+      h('p', { class: 'heading-sm' }, t('Members can see')),
       h('ul', { class: 'plain' },
-        h('li', {}, 'Your nickname and photo'),
-        h('li', {}, sharing ? 'Your three percentages: today, this week and this month' : 'Nothing about your progress while sharing is off'),
-        h('li', {}, sharing ? 'How many members have kept today, as a count that includes you' : 'You are left out of the group streak while sharing is off'),
+        h('li', {}, t('Your nickname and photo')),
+        h('li', {}, sharing ? t('Your three percentages: today, this week and this month') : t('Nothing about your progress while sharing is off')),
+        h('li', {}, sharing ? t('How many members have kept today, as a count that includes you') : t('You are left out of the group streak while sharing is off')),
       ),
-      h('p', { class: 'heading-sm' }, 'Members never see'),
+      h('p', { class: 'heading-sm' }, t('Members never see')),
       h('ul', { class: 'plain' },
-        h('li', {}, 'Your habits and goals, or their names'),
-        h('li', {}, 'Which habit you checked off, skipped or missed on any day'),
-        h('li', {}, 'Your notes and weekly reviews'),
-        h('li', {}, 'Your email address'),
+        h('li', {}, t('Your habits and goals, or their names')),
+        h('li', {}, t('Which habit you checked off, skipped or missed on any day')),
+        h('li', {}, t('Your notes and weekly reviews')),
+        h('li', {}, t('Your email address')),
       ),
-      h('p', { class: 'hint' }, 'One thing to know: with only two or three habits, your percentage for a day shows how many of them you did, though never which ones.'),
+      h('p', { class: 'hint' }, t('One thing to know: with only two or three habits, your percentage for a day shows how many of them you did, though never which ones.')),
     ),
   );
 
   return h('main', { class: 'screen' },
     h('div', {},
-      h('p', { class: 'label' }, 'Private by default'),
-      h('h1', { class: 'title' }, 'Group'),
+      h('p', { class: 'label' }, t('Private by default')),
+      h('h1', { class: 'title' }, t('Group')),
     ),
     loadNotice,
-    !state.groups.length && h('p', { class: 'muted' }, 'Compare progress with people you invite. They see how much of your plan you completed, never what your habits are.'),
+    !state.groups.length && h('p', { class: 'muted' }, t('Compare progress with people you invite. They see how much of your plan you completed, never what your habits are.')),
     h('div', { class: 'stack-lg' }, groupCards, sharingCard),
     h('section', { class: 'card' }, createForm, h('hr', { class: 'divider' }), joinForm),
   );
@@ -1910,88 +1911,93 @@ function profileScreen() {
   });
   return h('main', { class: 'screen' },
     h('div', {},
-      h('p', { class: 'label' }, 'Your account'),
-      h('h1', { class: 'title' }, 'Profile'),
+      h('p', { class: 'label' }, t('Your account')),
+      h('h1', { class: 'title' }, t('Profile')),
     ),
     h('section', { class: 'card' },
       h('div', { class: 'row', style: 'gap: 16px' },
         avatar(me, name, 88),
         h('div', { class: 'grow stack' },
-          h('label', { class: 'btn secondary small' }, hasPhoto ? 'Change photo' : 'Add a photo', picker),
-          hasPhoto && h('button', { class: 'btn ghost small', type: 'button', onclick: removePhoto }, 'Remove photo'),
+          h('label', { class: 'btn secondary small' }, hasPhoto ? t('Change photo') : t('Add a photo'), picker),
+          hasPhoto && h('button', { class: 'btn ghost small', type: 'button', onclick: removePhoto }, t('Remove photo')),
         ),
       ),
-      h('p', { class: 'hint' }, 'After picking a picture you choose which part of it to show. Only you and the members of your groups can see it.'),
+      h('p', { class: 'hint' }, t('After picking a picture you choose which part of it to show. Only you and the members of your groups can see it.')),
     ),
     h('section', { class: 'card' },
       h('div', { class: 'row between' },
         h('div', { class: 'grow' },
-          h('p', { class: 'label' }, 'Nickname'),
+          h('p', { class: 'label' }, t('Nickname')),
           h('p', { class: 'strong', style: 'overflow-wrap: anywhere' }, name),
         ),
-        h('button', { class: 'btn ghost small', type: 'button', onclick: nameDialog }, 'Edit'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: nameDialog }, t('Edit')),
       ),
       h('hr', { class: 'divider' }),
       h('div', { class: 'row between' },
         h('div', { class: 'grow' },
-          h('p', { class: 'label' }, 'Email'),
+          h('p', { class: 'label' }, t('Email')),
           h('p', { style: 'overflow-wrap: anywhere' }, state.user.email || ''),
         ),
-        h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Change email', onclick: emailDialog }, 'Change'),
+        h('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Change email'), onclick: emailDialog }, t('Change')),
       ),
       h('hr', { class: 'divider' }),
       h('div', { class: 'row between' },
         h('div', { class: 'grow' },
-          h('p', { class: 'label' }, 'Password'),
-          h('p', { class: 'small muted' }, 'Set a new password for signing in.'),
+          h('p', { class: 'label' }, t('Password')),
+          h('p', { class: 'small muted' }, t('Set a new password for signing in.')),
         ),
-        h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Change password', onclick: passwordDialog }, 'Change'),
+        h('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Change password'), onclick: passwordDialog }, t('Change')),
       ),
     ),
     h('section', { class: 'card' },
       h('div', {},
-        h('h2', { class: 'card-title' }, 'Invite people'),
-        h('p', { class: 'small muted' }, 'This app is invite-only. Someone needs your code to create an account.'),
+        h('h2', { class: 'card-title' }, t('Invite people')),
+        h('p', { class: 'small muted' }, t('This app is invite-only. Someone needs your code to create an account.')),
       ),
-      h('div', { class: 'invite-code', 'aria-label': 'Your invite code' }, state.profile && state.profile.invite_code ? state.profile.invite_code : ''),
-      h('button', { class: 'btn primary block', type: 'button', onclick: shareAppInvite }, 'Share invite'),
+      h('div', { class: 'invite-code', 'aria-label': t('Your invite code') }, state.profile && state.profile.invite_code ? state.profile.invite_code : ''),
+      h('button', { class: 'btn primary block', type: 'button', onclick: shareAppInvite }, t('Share invite')),
       h('div', { class: 'row' },
-        h('button', { class: 'btn secondary grow', type: 'button', onclick: copyInviteMessage }, 'Copy invite'),
-        h('button', { class: 'btn secondary grow', type: 'button', onclick: copyInviteCode }, 'Copy code'),
+        h('button', { class: 'btn secondary grow', type: 'button', onclick: copyInviteMessage }, t('Copy invite')),
+        h('button', { class: 'btn secondary grow', type: 'button', onclick: copyInviteCode }, t('Copy code')),
       ),
       h('button', {
         class: 'btn ghost block', type: 'button',
         onclick: async () => {
-          if (!confirm('Get a new invite code? Your old code and any invite links you already sent stop working for new sign-ups.')) return;
-          if (await run(() => sb.rpc('new_my_invite_code'), 'You have a new invite code. The old one no longer works.')) refresh();
+          if (!confirm(t('Get a new invite code? Your old code and any invite links you already sent stop working for new sign-ups.'))) return;
+          if (await run(() => sb.rpc('new_my_invite_code'), t('You have a new invite code. The old one no longer works.'))) refresh();
         },
-      }, 'Get a new code'),
-      h('p', { class: 'hint' }, '"Copy invite" copies a short message with your link, ready to paste into an email or chat.'),
+      }, t('Get a new code')),
+      h('p', { class: 'hint' }, t('"Copy invite" copies a short message with your link, ready to paste into an email or chat.')),
       inviteGroupNote(),
       h('hr', { class: 'divider' }),
       h('div', { class: 'stack' },
-        h('p', { class: 'heading-sm' }, state.referrals.length === 1 ? '1 person has joined with your code' : `${state.referrals.length} people have joined with your code`),
+        h('p', { class: 'heading-sm' }, state.referrals.length === 1 ? t('1 person has joined with your code') : t('{0} people have joined with your code', state.referrals.length)),
         state.referrals.map((person) => h('div', { class: 'shared-line' },
           h('span', { style: 'overflow-wrap: anywhere' }, person.display_name),
-          h('span', { class: 'small muted', style: 'white-space: nowrap' }, `Joined ${new Date(person.joined_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`),
+          h('span', { class: 'small muted', style: 'white-space: nowrap' }, t('Joined {0}', new Date(person.joined_at).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric', year: 'numeric' }))),
         )),
-        !state.referrals.length && h('p', { class: 'small muted' }, 'When someone signs up with your code, they will be listed here.'),
+        !state.referrals.length && h('p', { class: 'small muted' }, t('When someone signs up with your code, they will be listed here.')),
       ),
     ),
-    h('button', { class: 'btn secondary block', type: 'button', onclick: signOut }, 'Sign out'),
+    h('section', { class: 'card' },
+      field(t('Language'), h('select', { class: 'input', onchange: (event) => setLanguage(event.target.value) },
+        LANGUAGES.map(([code, label]) => h('option', { value: code, selected: code === LANG }, label)),
+      ), t('The app reloads in the language you pick.')),
+    ),
+    h('button', { class: 'btn secondary block', type: 'button', onclick: signOut }, t('Sign out')),
     h('section', { class: 'card' },
       h('div', {},
-        h('h2', { class: 'card-title' }, 'Delete account'),
-        h('p', { class: 'small muted' }, 'Permanently removes your account and all of your data.'),
+        h('h2', { class: 'card-title' }, t('Delete account')),
+        h('p', { class: 'small muted' }, t('Permanently removes your account and all of your data.')),
       ),
-      h('button', { class: 'btn danger', type: 'button', style: 'align-self: flex-start', onclick: deleteAccountDialog }, 'Delete my account'),
+      h('button', { class: 'btn danger', type: 'button', style: 'align-self: flex-start', onclick: deleteAccountDialog }, t('Delete my account')),
     ),
   );
 }
 
 // Asks for an email address and sends a link to set a new password.
 function forgotScreen() {
-  const submit = h('button', { class: 'btn primary block', type: 'submit' }, 'Send reset link');
+  const submit = h('button', { class: 'btn primary block', type: 'submit' }, t('Send reset link'));
   const errorBox = h('p', { class: 'error', hidden: true });
   const back = () => { state.authMode = 'signin'; render(); };
   const form = h('form', {
@@ -2014,21 +2020,21 @@ function forgotScreen() {
         return;
       }
       // The same message whether or not the address has an account, so nobody can probe for accounts.
-      state.authMessage = `If ${email} has an account, a link to set a new password is on its way. It can take a few minutes.`;
+      state.authMessage = t('If {0} has an account, a link to set a new password is on its way. It can take a few minutes.', email);
       state.authMode = 'signin';
       render();
     },
   },
-    field('Email', h('input', { class: 'input', name: 'email', type: 'email', required: true, autocomplete: 'email' }), 'We will email you a link to set a new password.'),
+    field(t('Email'), h('input', { class: 'input', name: 'email', type: 'email', required: true, autocomplete: 'email' }), t('We will email you a link to set a new password.')),
     errorBox,
     submit,
-    h('button', { class: 'btn ghost block', type: 'button', onclick: back }, 'Back to sign in'),
+    h('button', { class: 'btn ghost block', type: 'button', onclick: back }, t('Back to sign in')),
   );
   return h('main', { class: 'screen auth' },
     h('img', { class: 'mark', src: 'icon.svg', alt: '' }),
     h('div', {},
-      h('h1', { class: 'title' }, 'Reset your password'),
-      h('p', { class: 'muted' }, 'Type the email address you signed up with.'),
+      h('h1', { class: 'title' }, t('Reset your password')),
+      h('p', { class: 'muted' }, t('Type the email address you signed up with.')),
     ),
     form,
   );
@@ -2037,7 +2043,7 @@ function forgotScreen() {
 function authScreen() {
   if (state.authMode === 'forgot') return forgotScreen();
   const creating = state.authMode === 'signup';
-  const submit = h('button', { class: 'btn primary block', type: 'submit' }, creating ? 'Create account' : 'Sign in');
+  const submit = h('button', { class: 'btn primary block', type: 'submit' }, creating ? t('Create account') : t('Sign in'));
   const errorBox = h('p', { class: 'error', hidden: true });
   const form = h('form', {
     class: 'stack-lg',
@@ -2055,14 +2061,14 @@ function authScreen() {
           const invite = data.get('invite').trim().toUpperCase();
           const check = await sb.rpc('check_invite', { code: invite });
           if (check.error) throw check.error;
-          if (!check.data) throw new Error('That invite code is not valid. Ask the person who invited you to check it.');
+          if (!check.data) throw new Error(t('That invite code is not valid. Ask the person who invited you to check it.'));
           result = await sb.auth.signUp({
             email, password,
             options: { data: { display_name: data.get('name').trim(), invite_code: invite }, emailRedirectTo: `${location.origin}${location.pathname}` },
           });
           if (!result.error) storageSet('pendingInvite', null);
           if (!result.error && !result.data.session) {
-            state.authMessage = `Check ${email} for a link to confirm your account, then sign in.`;
+            state.authMessage = t('Check {0} for a link to confirm your account, then sign in.', email);
             state.authMode = 'signin';
             render();
             return;
@@ -2081,14 +2087,17 @@ function authScreen() {
       }
     },
   },
-    creating && field('Invite code', h('input', { class: 'input code upper', name: 'invite', required: true, maxlength: 20, autocomplete: 'off', autocapitalize: 'characters', value: storageGet('pendingInvite') || '' }), 'This app is invite-only. Ask a member for their code or invite link.'),
-    creating && field('Nickname', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, autocomplete: 'nickname' }), 'This is what your group sees. It does not have to be your real name.'),
-    field('Email', h('input', { class: 'input', name: 'email', type: 'email', required: true, autocomplete: 'email' })),
-    field('Password', h('input', { class: 'input', name: 'password', type: 'password', required: true, minlength: 8, autocomplete: creating ? 'new-password' : 'current-password' }), creating && 'At least 8 characters.'),
+    creating && field(t('Invite code'), h('input', { class: 'input code upper', name: 'invite', required: true, maxlength: 20, autocomplete: 'off', autocapitalize: 'characters', value: storageGet('pendingInvite') || '' }), t('This app is invite-only. Ask a member for their code or invite link.')),
+    creating && field(t('Nickname'), h('input', { class: 'input', name: 'name', required: true, maxlength: 60, autocomplete: 'nickname' }), t('This is what your group sees. It does not have to be your real name.')),
+    field(t('Email'), h('input', { class: 'input', name: 'email', type: 'email', required: true, autocomplete: 'email' })),
+    field(t('Password'), h('input', { class: 'input', name: 'password', type: 'password', required: true, minlength: 8, autocomplete: creating ? 'new-password' : 'current-password' }), creating && t('At least 8 characters.')),
     errorBox,
     state.authMessage && h('p', { class: 'notice' }, state.authMessage),
     submit,
-    !creating && h('button', { class: 'btn ghost block', type: 'button', onclick: () => { state.authMode = 'forgot'; state.authMessage = null; render(); } }, 'Forgot password?'),
+    !creating && h('button', { class: 'btn ghost block', type: 'button', onclick: () => { state.authMode = 'forgot'; state.authMessage = null; render(); } }, t('Forgot password?')),
+    h('div', { class: 'langs', role: 'group', 'aria-label': 'Language / Język' },
+      LANGUAGES.map(([code, label]) => h('button', { class: 'btn ghost small', type: 'button', 'aria-pressed': String(code === LANG), onclick: () => { if (code !== LANG) setLanguage(code); } }, label)),
+    ),
   );
   const pick = (mode) => () => { state.authMode = mode; state.authMessage = null; render(); };
 
@@ -2096,12 +2105,12 @@ function authScreen() {
     h('img', { class: 'mark', src: 'icon.svg', alt: '' }),
     h('div', {},
       h('h1', { class: 'title' }, 'Habit journal'),
-      h('p', { class: 'muted' }, 'Set your goals for the year and check in on the small habits that get you there.'),
+      h('p', { class: 'muted' }, t('Set your goals for the year and check in on the small habits that get you there.')),
     ),
-    storageGet('pendingJoin') && h('p', { class: 'notice' }, 'You were invited to a group. Sign in or create an account to join it.'),
-    h('div', { class: 'switch', role: 'group', 'aria-label': 'Sign in or create an account' },
-      h('button', { type: 'button', 'aria-pressed': String(!creating), onclick: pick('signin') }, 'Sign in'),
-      h('button', { type: 'button', 'aria-pressed': String(creating), onclick: pick('signup') }, 'Create account'),
+    storageGet('pendingJoin') && h('p', { class: 'notice' }, t('You were invited to a group. Sign in or create an account to join it.')),
+    h('div', { class: 'switch', role: 'group', 'aria-label': t('Sign in or create an account') },
+      h('button', { type: 'button', 'aria-pressed': String(!creating), onclick: pick('signin') }, t('Sign in')),
+      h('button', { type: 'button', 'aria-pressed': String(creating), onclick: pick('signup') }, t('Create account')),
     ),
     form,
   );
@@ -2110,11 +2119,11 @@ function authScreen() {
 // ---------- Shell ----------
 
 const TABS = [
-  ['today', 'Today', todayScreen],
-  ['goals', 'Goals', goalsScreen],
-  ['year', 'Calendar', yearScreen],
-  ['group', 'Group', groupScreen],
-  ['profile', 'Profile', profileScreen],
+  ['today', t('Today'), todayScreen],
+  ['goals', t('Goals'), goalsScreen],
+  ['year', t('Calendar'), yearScreen],
+  ['group', t('Group'), groupScreen],
+  ['profile', t('Profile'), profileScreen],
 ];
 
 function render() {
@@ -2125,7 +2134,7 @@ function render() {
     return;
   }
   if (state.loading) {
-    app.replaceChildren(h('p', { class: 'loading' }, 'Loading your journal…'));
+    app.replaceChildren(h('p', { class: 'loading' }, t('Loading your journal…')));
     return;
   }
   if (state.loadError) {
@@ -2133,12 +2142,12 @@ function render() {
     app.replaceChildren(h('main', { class: 'screen' },
       h('div', { class: 'card stack-lg', style: 'margin-top: 48px' },
         h('div', {},
-          h('h1', { class: 'card-title' }, "We couldn't load your journal"),
-          h('p', { class: 'muted' }, 'Your goals and habits are safe. This is usually a connection problem.'),
+          h('h1', { class: 'card-title' }, t("We couldn't load your journal")),
+          h('p', { class: 'muted' }, t('Your goals and habits are safe. This is usually a connection problem.')),
           h('p', { class: 'small muted' }, state.loadError),
         ),
-        h('button', { class: 'btn primary block', type: 'button', onclick: loadEverything }, 'Try again'),
-        h('button', { class: 'btn ghost block', type: 'button', onclick: signOut }, 'Sign out'),
+        h('button', { class: 'btn primary block', type: 'button', onclick: loadEverything }, t('Try again')),
+        h('button', { class: 'btn ghost block', type: 'button', onclick: signOut }, t('Sign out')),
       ),
     ));
     return;
@@ -2146,7 +2155,7 @@ function render() {
   const current = TABS.find(([id]) => id === state.tab) || TABS[0];
   app.replaceChildren(
     current[2](),
-    h('nav', { class: 'tabs', 'aria-label': 'Main' },
+    h('nav', { class: 'tabs', 'aria-label': t('Main') },
       TABS.map(([id, label]) => h('button', {
         class: 'tab', type: 'button', 'aria-current': id === current[0] ? 'page' : null,
         onclick: () => { state.tab = id; render(); window.scrollTo(0, 0); },
@@ -2161,7 +2170,7 @@ async function signOut() {
     const { error } = await sb.auth.signOut();
     if (error) throw error;
   } catch {
-    try { await sb.auth.signOut({ scope: 'local' }); } catch { toast("We couldn't sign you out. Check your connection and try again."); }
+    try { await sb.auth.signOut({ scope: 'local' }); } catch { toast(t("We couldn't sign you out. Check your connection and try again.")); }
   }
 }
 
