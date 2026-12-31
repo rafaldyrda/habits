@@ -32,6 +32,8 @@ const state = {
   viewDay: null, // the day shown on the Today screen; null means today
   loadedFrom: null, // earliest day whose check-ins are loaded
   yearHabit: null,
+  inviteGroupId: null, // group sent with the app invite; null picks one, 'none' sends no group
+  nameIdeas: 0, // which group name ideas are showing
   calendarView: 'month', // the Year tab opens on the current month
   monthOffset: 0, // 0 = this month, -1 = last month
   groups: [],
@@ -424,24 +426,52 @@ async function loadEverything() {
   state.loading = true;
   render();
   try {
-    await joinPendingGroup();
     await Promise.all([loadOwn(), loadGroup()]);
   } catch (error) {
     toast(friendly(error));
   }
   state.loading = false;
   render();
+  offerPendingGroup();
 }
 
-async function joinPendingGroup() {
+// An invite link can carry a group. Once the person is signed in, ask whether they want to join it.
+let offeringGroup = false;
+async function offerPendingGroup() {
   const code = storageGet('pendingJoin');
-  if (!code) return;
-  storageSet('pendingJoin', null);
-  const { error } = await sb.rpc('join_group', { code });
-  if (error) toast(friendly(error));
-  else {
-    state.tab = 'group';
-    toast('You joined the group.');
+  if (!code || offeringGroup || document.querySelector('dialog[open]')) return;
+  offeringGroup = true;
+  try {
+    const { data, error } = await sb.rpc('group_offer', { code });
+    const offer = data && data[0];
+    if (error || !offer) {
+      storageSet('pendingJoin', null);
+      toast(error ? friendly(error) : 'That group invite was not found.');
+      return;
+    }
+    if (offer.already_member) {
+      storageSet('pendingJoin', null);
+      return;
+    }
+    const who = offer.inviter_name || 'Your friend';
+    openDialog(
+      `Join ${who}'s group?`,
+      () => h('div', { class: 'stack' },
+        h('p', {}, `${who} invited you to join "${offer.group_name}" so you can reach your goals together.`),
+        h('p', { class: 'small muted' }, 'The group never sees your habits. If you switch sharing on, members see only how much of your plan you completed.'),
+      ),
+      async () => {
+        const result = await sb.rpc('join_group', { code });
+        if (result.error) return result;
+        state.tab = 'group';
+        toast(`You joined ${offer.group_name}.`);
+        return result;
+      },
+      [],
+      { submitLabel: 'Join group', cancelLabel: 'Not now', onClose: () => storageSet('pendingJoin', null) },
+    );
+  } finally {
+    offeringGroup = false;
   }
 }
 
@@ -586,7 +616,7 @@ function openDialog(titleText, buildFields, onSubmit, extraActions = [], options
         type: 'button',
         onclick: async () => { if (await action.run()) dialog.close(); },
       }, action.label)),
-      h('button', { class: 'btn ghost', type: 'button', onclick: () => dialog.close() }, 'Cancel'),
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => dialog.close() }, options.cancelLabel || 'Cancel'),
       submit,
     ),
   );
@@ -607,6 +637,7 @@ function openDialog(titleText, buildFields, onSubmit, extraActions = [], options
   });
   dialog.addEventListener('close', async () => {
     dialog.remove();
+    if (options.onClose) options.onClose();
     await refresh();
     // After a monthly reset, open each habit the person chose to make smaller.
     while (shrinkQueue.length) {
@@ -1363,8 +1394,38 @@ function inviteLink(group) {
   return `${location.origin}${location.pathname}?join=${group.invite_code}${mine}`;
 }
 
+// The group that goes out with the app invite. Only when the person shares their progress,
+// so the invite never brings someone into a group where they would see nothing.
+function inviteGroup() {
+  if (!state.profile || !state.profile.share_progress || !state.groups.length) return null;
+  if (state.inviteGroupId === 'none') return null;
+  return state.groups.find((group) => group.id === state.inviteGroupId)
+    || state.groups.find((group) => group.owner_id === state.user.id)
+    || state.groups[0];
+}
+
 function appInviteLink() {
-  return `${location.origin}${location.pathname}?invite=${state.profile ? state.profile.invite_code : ''}`;
+  const group = inviteGroup();
+  const join = group ? `&join=${group.invite_code}` : '';
+  return `${location.origin}${location.pathname}?invite=${state.profile ? state.profile.invite_code : ''}${join}`;
+}
+
+// Says which group, if any, the invite link also invites people to.
+function inviteGroupNote() {
+  if (!state.groups.length) return null;
+  if (!state.profile || !state.profile.share_progress) {
+    return h('p', { class: 'hint' }, 'Switch on "Share my progress" on the Group tab and your invite will also ask people to join your group.');
+  }
+  const group = inviteGroup();
+  const select = h('select', {
+    class: 'input',
+    onchange: (event) => { state.inviteGroupId = event.target.value; render(); },
+  },
+    state.groups.map((item) => h('option', { value: item.id, selected: group && group.id === item.id }, item.name)),
+    h('option', { value: 'none', selected: !group }, 'No group, just the app'),
+  );
+  return field('Also invite them to your group', select,
+    group ? `After they sign up, they are asked if they want to join "${group.name}".` : 'They will only be invited to the app.');
 }
 
 // The message people send with their invite. The link is added after it.
@@ -1461,6 +1522,13 @@ function streakBlock(streak) {
   );
 }
 
+// Ideas for a group name: some motivating, some funny.
+const GROUP_NAMES = [
+  'Small Steps Crew', 'Snooze Button Survivors', 'The 1% Club', 'Accountabilibuddies',
+  'Streak Squad', 'Couch to Legends', 'No Zero Days', 'Team Just Five Minutes',
+  'The Consistency Club', 'Tick Box Bandits', 'Better by Friday', 'Tomorrow Starts Today',
+];
+
 function groupScreen() {
   const me = state.user.id;
   const sharing = !!(state.profile && state.profile.share_progress);
@@ -1473,7 +1541,25 @@ function groupScreen() {
       if (name && await run(() => sb.from('groups').insert({ name }), 'Group created.')) refresh();
     },
   },
-    field('Start a group', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, placeholder: 'Group name' })),
+    field('Start a group', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, placeholder: 'Group name' }),
+      'Need a name? Tap an idea to use it. You can still change it.'),
+    h('div', { class: 'chips' },
+      [0, 1, 2, 3].map((offset) => {
+        const idea = GROUP_NAMES[(state.nameIdeas + offset) % GROUP_NAMES.length];
+        return h('button', {
+          class: 'chip', type: 'button',
+          onclick: (event) => {
+            const input = event.target.closest('form').elements.name;
+            input.value = idea;
+            input.focus();
+          },
+        }, idea);
+      }),
+      h('button', {
+        class: 'chip', type: 'button',
+        onclick: () => { state.nameIdeas = (state.nameIdeas + 4) % GROUP_NAMES.length; render(); },
+      }, 'More ideas'),
+    ),
     h('button', { class: 'btn secondary', type: 'submit' }, 'Create group'),
   );
   const joinForm = h('form', {
@@ -1637,6 +1723,7 @@ function profileScreen() {
         h('button', { class: 'btn secondary grow', type: 'button', onclick: copyInviteCode }, 'Copy code'),
       ),
       h('p', { class: 'hint' }, '"Copy invite" copies a short message with your link, ready to paste into an email or chat.'),
+      inviteGroupNote(),
       h('hr', { class: 'divider' }),
       h('div', { class: 'stack' },
         h('p', { class: 'heading-sm' }, state.referrals.length === 1 ? '1 person has joined with your code' : `${state.referrals.length} people have joined with your code`),
