@@ -971,9 +971,10 @@ function todayScreen() {
     const isPast = weekDay < now;
     const isFuture = weekDay > now;
     let cls = 'c';
-    if (isNow) cls += ' now';
-    else if (isPast && planned.length && done / planned.length >= 0.6) cls += ' full';
-    else if (isPast && done > 0) cls += ' part';
+    // Today fills in like any other day once it is kept; until then it carries the "today" colour.
+    if (!isFuture && planned.length && done / planned.length >= 0.6) cls += ' full';
+    else if (!isFuture && done > 0) cls += ' part';
+    else if (isNow) cls += ' now';
     if (weekDay.getTime() === day.getTime()) cls += ' sel';
     return h('button', {
       class: 'weekday', type: 'button', disabled: isFuture || weekDay < earliest,
@@ -1078,7 +1079,7 @@ function todayScreen() {
     state.habits.length > 0 && h('section', { class: 'stack' },
       h('h2', { class: 'label' }, isToday ? 'This week' : 'That week'),
       h('div', { class: 'week' }, week),
-      h('p', { class: 'hint' }, 'A filled day is a kept day: at least 60% of its habits done. Tap a day to check off something you forgot.'),
+      h('p', { class: 'hint' }, 'A filled day is a kept day: at least 60% of its habits done. Today stays yellow until you keep it. Tap a day to check off something you forgot.'),
     ),
     h('div', { class: 'field' },
       h('label', { for: 'note' }, isToday ? 'One line about today' : 'One line about this day'),
@@ -1354,6 +1355,13 @@ function yearScreen() {
   });
   const rateLabel = all ? ' of days kept' : stats.unit === 'week' ? ' of weekly targets' : ' of days';
   const reviewMonday = reviewWeek(now);
+  // A review needs a week that had habits in it. A new account waits for its first one.
+  const canReview = state.reviews.has(ymd(reviewMonday)) || habitsInWeek(reviewMonday).length > 0;
+  const firstStart = state.habits.map(habitStart).sort((x, y) => x - y)[0];
+  const firstReview = firstStart && addDays(mondayOf(firstStart), 6);
+  const reviewNote = canReview ? `Next up: ${weekLabel(reviewMonday)}.`
+    : firstReview ? `Your first review opens on ${firstReview.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}, at the end of your first week.`
+      : 'Add a habit, and your first review opens at the end of that week.';
   const reviews = [...state.reviews.entries()].sort((x, y) => (x[0] < y[0] ? 1 : -1));
 
   return h('main', { class: 'screen' },
@@ -1385,9 +1393,9 @@ function yearScreen() {
     h('section', { class: 'card' },
       h('div', {},
         h('h2', { class: 'card-title' }, 'Weekly reviews'),
-        h('p', { class: 'small muted' }, `Next up: ${weekLabel(reviewMonday)}.`),
+        h('p', { class: 'small muted' }, reviewNote),
       ),
-      h('button', { class: 'btn secondary', type: 'button', onclick: () => reviewDialog(reviewMonday) }, state.reviews.has(ymd(reviewMonday)) ? 'Edit this review' : 'Review this week'),
+      canReview && h('button', { class: 'btn secondary', type: 'button', onclick: () => reviewDialog(reviewMonday) }, state.reviews.has(ymd(reviewMonday)) ? 'Edit this review' : 'Review this week'),
       reviews.map(([weekStart, review]) => h('details', { class: 'review' },
         h('summary', {}, `Week of ${weekLabel(parseYmd(weekStart))}`),
         h('div', { class: 'stack' },
