@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312332';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312332';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312338';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312338';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202612312332';
+} from './logic.js?v=202612312338';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -640,7 +640,7 @@ function challengeCard(group, challenge) {
   const whoIsIn = others.length ? t('In so far: {0}', nameList(others)) : t('No one else has joined yet.');
   const join = async (event) => {
     event.target.disabled = true;
-    if (await run(() => sb.rpc('join_challenge', { p_challenge: challenge.id, p_today: ymd(today()) }), t('You are in. The habit is on your Today list.'))) refresh();
+    if (await run(() => sb.rpc('join_challenge', { p_challenge: challenge.id, p_today: ymd(today()) }), upcoming ? t('You are in. The habit appears on Today when the challenge starts on {0}.', challengeDate(challenge.start_day)) : t('You are in. The habit is on your Today list.'))) refresh();
     else event.target.disabled = false;
   };
   const kicker = (text) => h('p', { class: 'label green challenge-kicker' }, icon('flag', 13, 2.4), h('span', {}, text));
@@ -670,7 +670,7 @@ function challengeCard(group, challenge) {
         h('span', { class: 'hint' }, t('{0}, for {1} days', challengeDaysLabel(challenge), challenge.length_days)),
       ),
       h('p', { class: 'small muted' }, whoIsIn),
-      h('p', { class: 'hint' }, t('If you join, the habit is added to your Today list. The others in the challenge see whether you ticked it each day. Your other habits stay private.')),
+      h('p', { class: 'hint' }, upcoming ? t('If you join, the habit appears on your Today list from the start day. The others in the challenge see whether you ticked it each day. Your other habits stay private.') : t('If you join, the habit is added to your Today list. The others in the challenge see whether you ticked it each day. Your other habits stay private.')),
       h('div', { class: 'row', style: 'gap: 8px' },
         h('button', { class: 'btn primary grow', type: 'button', onclick: join }, t('Join challenge')),
         h('button', {
@@ -1733,6 +1733,8 @@ function todayScreen() {
   });
 
   const inChallenge = shown.filter((habit) => challengeOfHabit(habit.id));
+  // Challenges the person joined that have not started yet: shown so they can see the join worked.
+  const comingUp = isToday ? state.challenges.filter((item) => item.status === 'upcoming' && item.me && !item.me.has_left) : [];
   const building = shown.filter((habit) => habit.kind !== 'quit' && !isWeekly(habit) && !inChallenge.includes(habit));
   const anyDay = shown.filter((habit) => habit.kind !== 'quit' && isWeekly(habit));
   const quitting = shown.filter((habit) => habit.kind === 'quit');
@@ -1809,11 +1811,18 @@ function todayScreen() {
       ),
       h('button', { class: 'btn primary', type: 'button', onclick: () => reviewDialog(reviewWeek(now)) }, t('Start the review')),
     ),
-    inChallenge.length > 0 && h('section', { class: 'stack' },
+    (inChallenge.length > 0 || comingUp.length > 0) && h('section', { class: 'stack' },
       h('h2', { class: 'label' }, t('Group challenge')),
       inChallenge.map(habitRow),
+      comingUp.map((challenge) => h('div', { class: 'paused-row' },
+        h('span', { class: 'grow' },
+          h('span', { class: 'strong' }, challenge.habit_title),
+          h('span', { class: 'hint' }, t('Starts {0}', challengeDate(challenge.start_day)), ' · ', challenge.name),
+        ),
+        h('span', { class: 'badge neutral' }, t('You are in')),
+      )),
     ),
-    (building.length > 0 || !inChallenge.length) && h('section', { class: 'stack' },
+    (building.length > 0 || !(inChallenge.length || comingUp.length)) && h('section', { class: 'stack' },
       h('h2', { class: 'label' }, t('Habits')),
       !state.habits.length && emptyState(t('No habits yet. Start with one goal and one small habit.'), t('Set up a goal'), () => { state.tab = 'goals'; render(); }),
       state.habits.length > 0 && !building.length && h('p', { class: 'muted' }, pausedNow.length && pausedNow.length === state.habits.length ? t('All your habits are paused.') : isToday ? t('Nothing is scheduled for today.') : t('Nothing was scheduled for this day.')),

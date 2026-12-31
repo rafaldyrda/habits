@@ -627,5 +627,8 @@ const PL = {
  "That challenge was not found.": "Nie znaleziono tego wyzwania.",
  "You already joined this challenge.": "Już bierzesz udział w tym wyzwaniu.",
  "This challenge is too far along to join.": "To wyzwanie trwa już zbyt długo, żeby dołączyć.",
- "The squares show each person's last 7 challenge days.": "Kwadraty pokazują ostatnie 7 dni wyzwania każdej osoby."
+ "The squares show each person's last 7 challenge days.": "Kwadraty pokazują ostatnie 7 dni wyzwania każdej osoby.",
+ "You are in": "Bierzesz udział",
+ "You are in. The habit appears on Today when the challenge starts on {0}.": "Dołączasz. Nawyk pojawi się na liście Dziś, gdy wyzwanie wystartuje: {0}.",
+ "If you join, the habit appears on your Today list from the start day. The others in the challenge see whether you ticked it each day. Your other habits stay private.": "Jeśli dołączysz, nawyk pojawi się na Twojej liście Dziś od dnia startu. Pozostali uczestnicy widzą, czy danego dnia go odhaczasz. Twoje inne nawyki pozostają prywatne."
 };
