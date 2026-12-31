@@ -1367,10 +1367,32 @@ function appInviteLink() {
   return `${location.origin}${location.pathname}?invite=${state.profile ? state.profile.invite_code : ''}`;
 }
 
+// The message people send with their invite. The link is added after it.
+const INVITE_MESSAGE = [
+  "I've started using Habit journal to keep up with my goals this year, and I'd like you to join me.",
+  '',
+  '• It takes under 30 seconds a day: you just tick off your habits.',
+  "• Miss a day and it doesn't wipe your progress. It just nudges you not to miss twice.",
+  "• We can keep each other going. I'd only see how much of your plan you completed, never what your habits are.",
+  '',
+  "It's invite-only, and this link has my code:",
+].join('\n');
+
+// Copies the whole invite, message and link, ready to paste into an email or chat.
+async function copyInviteMessage() {
+  const message = `${INVITE_MESSAGE}\n${appInviteLink()}`;
+  try {
+    await navigator.clipboard.writeText(message);
+    toast('Invite copied. Paste it into an email or message.');
+  } catch {
+    prompt('Copy this invite:', message);
+  }
+}
+
 async function shareAppInvite() {
   const link = appInviteLink();
   try {
-    if (navigator.share) await navigator.share({ title: 'Habit journal', text: 'Join me on Habit journal. This link has my invite code.', url: link });
+    if (navigator.share) await navigator.share({ title: 'Habit journal', text: INVITE_MESSAGE, url: link });
     else {
       await navigator.clipboard.writeText(link);
       toast('Invite link copied.');
@@ -1609,10 +1631,12 @@ function profileScreen() {
         h('p', { class: 'small muted' }, 'This app is invite-only. Someone needs your code to create an account.'),
       ),
       h('div', { class: 'invite-code', 'aria-label': 'Your invite code' }, state.profile && state.profile.invite_code ? state.profile.invite_code : ''),
+      h('button', { class: 'btn primary block', type: 'button', onclick: shareAppInvite }, 'Share invite'),
       h('div', { class: 'row' },
-        h('button', { class: 'btn primary grow', type: 'button', onclick: shareAppInvite }, 'Share invite link'),
-        h('button', { class: 'btn secondary', type: 'button', onclick: copyInviteCode }, 'Copy code'),
+        h('button', { class: 'btn secondary grow', type: 'button', onclick: copyInviteMessage }, 'Copy invite'),
+        h('button', { class: 'btn secondary grow', type: 'button', onclick: copyInviteCode }, 'Copy code'),
       ),
+      h('p', { class: 'hint' }, '"Copy invite" copies a short message with your link, ready to paste into an email or chat.'),
       h('hr', { class: 'divider' }),
       h('div', { class: 'stack' },
         h('p', { class: 'heading-sm' }, state.referrals.length === 1 ? '1 person has joined with your code' : `${state.referrals.length} people have joined with your code`),
