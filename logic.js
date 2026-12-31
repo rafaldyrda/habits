@@ -215,3 +215,80 @@ export function yearCells(habit, done, year, today, skipped = NONE) {
   }
   return rows;
 }
+
+// ---------- Kept days ----------
+
+// A day is "kept" when at least this share of its planned habits is done.
+export const KEPT_SHARE = 0.6;
+
+// Totals for one day across all habits. `doneOf` and `skippedOf` take a habit id
+// and return that habit's Set of done or skipped days.
+export function dayScore(habits, doneOf, skippedOf, date) {
+  let planned = 0;
+  let done = 0;
+  const key = ymd(date);
+  for (const habit of habits) {
+    const doneDays = doneOf(habit.id);
+    if (!countsOn(habit, date, doneDays, skippedOf(habit.id))) continue;
+    planned++;
+    if (doneDays.has(key)) done++;
+  }
+  return { planned, done, kept: planned > 0 && done / planned >= KEPT_SHARE };
+}
+
+// Share of days kept, and kept-day streaks, from `from` up to today. Days with
+// nothing planned are passed over, and today only counts once it is kept.
+export function keptStats(habits, doneOf, skippedOf, from, today) {
+  let day = startOfDay(from);
+  let total = 0;
+  let hits = 0;
+  let run = 0;
+  let best = 0;
+  while (day <= today) {
+    const score = dayScore(habits, doneOf, skippedOf, day);
+    const isToday = day.getTime() === today.getTime();
+    if (score.kept) {
+      total++;
+      hits++;
+      run++;
+      if (run > best) best = run;
+    } else if (score.planned > 0 && !isToday) {
+      total++;
+      run = 0;
+    }
+    day = addDays(day, 1);
+  }
+  return { total, done: hits, rate: total ? Math.round((hits / total) * 100) : null, best, current: run, unit: 'day' };
+}
+
+// The year grid for all habits together: 'done' marks a kept day.
+export function keptCells(habits, doneOf, skippedOf, year, today) {
+  const rows = [];
+  for (let d = 1; d <= 31; d++) {
+    const row = [];
+    for (let m = 0; m < 12; m++) {
+      const day = new Date(year, m, d);
+      if (day.getMonth() !== m) {
+        row.push('none');
+        continue;
+      }
+      if (day > today) {
+        row.push('ahead');
+        continue;
+      }
+      const score = dayScore(habits, doneOf, skippedOf, day);
+      if (score.kept) row.push('done');
+      else if (day.getTime() === today.getTime()) row.push('today');
+      else if (score.planned === 0) row.push('off');
+      else row.push('missed');
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+// Which week a review is about: on a Sunday, the week ending today;
+// on any other day, the week that ended last Sunday. Returns that week's Monday.
+export function reviewWeek(today) {
+  return today.getDay() === 0 ? mondayOf(today) : addDays(mondayOf(today), -7);
+}

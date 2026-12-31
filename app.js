@@ -3,6 +3,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
+  habitStart, dayScore, keptStats, keptCells, reviewWeek,
 } from './logic.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -26,6 +27,7 @@ const state = {
   skips: new Map(), // habit id -> Set of 'YYYY-MM-DD' that are skipped
   amounts: new Map(), // habit id -> Map of 'YYYY-MM-DD' -> amount logged (count habits)
   notes: new Map(), // 'YYYY-MM-DD' -> text
+  reviews: new Map(), // Monday 'YYYY-MM-DD' -> saved weekly review
   viewDay: null, // the day shown on the Today screen; null means today
   loadedFrom: null, // earliest day whose check-ins are loaded
   yearHabit: null,
@@ -162,14 +164,15 @@ async function loadOwn() {
   const lookback = addDays(now, -21);
   const from = ymd(lookback < jan1 ? lookback : jan1);
 
-  const [profile, goals, habits, checkins, notes] = await Promise.all([
+  const [profile, goals, habits, checkins, notes, reviews] = await Promise.all([
     sb.from('profiles').select('id, display_name, share_progress').eq('id', me).maybeSingle(),
     sb.from('goals').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     sb.from('habits').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     fetchAll(() => sb.from('checkins').select('habit_id, day, status, amount').eq('user_id', me).gte('day', from).order('day')),
     sb.from('notes').select('day, body').eq('user_id', me).gte('day', from),
+    sb.from('reviews').select('week_start, worked, blocked, next_change').eq('user_id', me).gte('week_start', from).order('week_start'),
   ]);
-  for (const result of [profile, goals, habits, notes]) if (result.error) throw result.error;
+  for (const result of [profile, goals, habits, notes, reviews]) if (result.error) throw result.error;
 
   state.profile = profile.data;
   state.goals = goals.data;
@@ -183,9 +186,10 @@ async function loadOwn() {
     state.amounts.get(row.habit_id).set(row.day, Number(row.amount));
   }
   state.notes = new Map(notes.data.map((row) => [row.day, row.body]));
+  state.reviews = new Map(reviews.data.map((row) => [row.week_start, row]));
   state.loadedFrom = from;
-  if (!state.habits.some((habit) => habit.id === state.yearHabit)) {
-    state.yearHabit = state.habits[0] ? state.habits[0].id : null;
+  if (state.yearHabit !== 'all' && !state.habits.some((habit) => habit.id === state.yearHabit)) {
+    state.yearHabit = state.habits.length ? 'all' : null;
   }
 }
 
@@ -351,6 +355,8 @@ async function refresh() {
 
 // ---------- Dialogs ----------
 
+const shrinkQueue = []; // habit ids to open for editing, one after another
+
 function openDialog(titleText, buildFields, onSubmit, extraActions = []) {
   const errorBox = h('p', { class: 'error', hidden: true });
   const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
@@ -383,7 +389,19 @@ function openDialog(titleText, buildFields, onSubmit, extraActions = []) {
       submit.disabled = false;
     }
   });
-  dialog.addEventListener('close', () => { dialog.remove(); refresh(); });
+  dialog.addEventListener('close', async () => {
+    dialog.remove();
+    await refresh();
+    // After a monthly reset, open each habit the person chose to make smaller.
+    while (shrinkQueue.length) {
+      const id = shrinkQueue.shift();
+      const habit = state.habits.find((item) => item.id === id);
+      if (habit) {
+        habitDialog(habit);
+        break;
+      }
+    }
+  });
   document.body.append(dialog);
   dialog.showModal();
 }
@@ -617,7 +635,7 @@ function todayScreen() {
     const isFuture = weekDay > now;
     let cls = 'c';
     if (isNow) cls += ' now';
-    else if (isPast && planned.length && done === planned.length) cls += ' full';
+    else if (isPast && planned.length && done / planned.length >= 0.6) cls += ' full';
     else if (isPast && done > 0) cls += ' part';
     if (weekDay.getTime() === day.getTime()) cls += ' sel';
     return h('button', {
@@ -697,6 +715,13 @@ function todayScreen() {
       ),
       !isToday && h('button', { class: 'btn small backtoday', type: 'button', onclick: () => go(now) }, 'Back to today'),
     ),
+    isToday && reviewDue(now) && h('section', { class: 'card' },
+      h('div', {},
+        h('h2', { class: 'card-title' }, 'Review your week'),
+        h('p', { class: 'small muted' }, 'Five minutes: see how the week went and pick one thing to change.'),
+      ),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => reviewDialog(reviewWeek(now)) }, 'Start the review'),
+    ),
     h('section', { class: 'stack' },
       h('h2', { class: 'label' }, 'Habits'),
       !state.habits.length && emptyState('No habits yet. Start with one goal and one small habit.', 'Set up a goal', () => { state.tab = 'goals'; render(); }),
@@ -714,7 +739,7 @@ function todayScreen() {
     state.habits.length > 0 && h('section', { class: 'stack' },
       h('h2', { class: 'label' }, isToday ? 'This week' : 'That week'),
       h('div', { class: 'week' }, week),
-      h('p', { class: 'hint' }, 'Tap a day to check off something you forgot.'),
+      h('p', { class: 'hint' }, 'A filled day is a kept day: at least 60% of its habits done. Tap a day to check off something you forgot.'),
     ),
     h('div', { class: 'field' },
       h('label', { for: 'note' }, isToday ? 'One line about today' : 'One line about this day'),
@@ -783,22 +808,109 @@ function goalsScreen() {
   );
 }
 
+// Habits that existed at some point in the week starting on `monday`.
+function habitsInWeek(monday) {
+  const sunday = addDays(monday, 6);
+  return state.habits.filter((habit) => habitStart(habit) <= sunday);
+}
+
+// Offer the review from Sunday to Tuesday, until it has been saved.
+function reviewDue(now) {
+  if (![0, 1, 2].includes(now.getDay())) return false;
+  const monday = reviewWeek(now);
+  return !state.reviews.has(ymd(monday)) && habitsInWeek(monday).length > 0;
+}
+
+function weekLabel(monday) {
+  const options = { month: 'short', day: 'numeric' };
+  return `${monday.toLocaleDateString('en-US', options)} to ${addDays(monday, 6).toLocaleDateString('en-US', options)}`;
+}
+
+function reviewDialog(monday) {
+  const now = today();
+  const key = ymd(monday);
+  const saved = state.reviews.get(key) || {};
+  const habits = habitsInWeek(monday);
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(monday, i)).filter((day) => day <= now);
+  const scores = days.map((day) => dayScore(state.habits, doneSet, skipSet, day));
+  const counted = scores.filter((score) => score.planned > 0).length;
+  const kept = scores.filter((score) => score.kept).length;
+  const lines = habits.map((habit) => ({ habit, ...weekProgress(habit, doneSet(habit.id), monday, skipSet(habit.id)) }));
+  const ranked = lines.filter((line) => line.planned > 0).map((line) => ({ ...line, share: line.done / line.planned })).sort((x, y) => y.share - x.share);
+  const strongest = ranked.length > 1 && ranked[0].share > ranked[ranked.length - 1].share ? ranked[0] : null;
+  const weakest = strongest ? ranked[ranked.length - 1] : null;
+  const notes = days.map((day) => ({ day, text: state.notes.get(ymd(day)) })).filter((note) => note.text);
+  // The first review of a month also asks what to do with each habit.
+  const monthly = now.getDate() <= 7 && state.habits.length > 0;
+  const area = (name, label, placeholder) => field(label, h('textarea', { class: 'input area', name, maxlength: 1000, rows: 2, placeholder }, saved[name] || ''));
+
+  openDialog(`Week of ${weekLabel(monday)}`, () => [
+    h('div', { class: 'stack' },
+      h('p', {}, h('span', { class: 'strong' }, `${kept} of ${counted} days kept. `), h('span', { class: 'muted' }, 'A day is kept when at least 60% of its habits are done.')),
+      lines.map((line) => h('div', { class: 'shared-line' },
+        h('span', { style: 'overflow-wrap: anywhere' }, line.habit.title),
+        h('span', { class: 'small muted', style: 'white-space: nowrap' }, `${line.done} of ${line.planned}`),
+      )),
+      strongest && h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Strongest: '), strongest.habit.title),
+      weakest && h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Needs attention: '), weakest.habit.title),
+    ),
+    notes.length > 0 && h('div', { class: 'stack' },
+      h('p', { class: 'label' }, 'Your notes this week'),
+      notes.map((note) => h('p', { class: 'small', style: 'overflow-wrap: anywhere' }, h('span', { class: 'strong' }, `${DAY_NAMES[note.day.getDay()].slice(0, 3)}: `), note.text)),
+    ),
+    area('worked', 'What worked?', 'Running right after coffee'),
+    area('blocked', 'What got in the way?', 'Late nights'),
+    area('next_change', 'One change for next week', 'Lay out my shoes the night before'),
+    monthly && h('div', { class: 'stack' },
+      h('p', { class: 'label' }, 'Monthly reset'),
+      h('p', { class: 'hint' }, 'A new month is a good time to keep, shrink or drop each habit.'),
+      state.habits.map((habit) => field(habit.title, h('select', { class: 'input', name: `reset-${habit.id}` },
+        h('option', { value: 'keep' }, 'Keep as it is'),
+        h('option', { value: 'shrink' }, 'Make it smaller'),
+        h('option', { value: 'drop' }, 'Drop it (history is kept)'),
+      ))),
+    ),
+    h('p', { class: 'hint' }, 'Reviews are private. They are never shared with a group.'),
+  ], async (data) => {
+    const text = (name) => (data.get(name) || '').trim() || null;
+    const result = await sb.from('reviews').upsert({
+      user_id: state.user.id, week_start: key,
+      worked: text('worked'), blocked: text('blocked'), next_change: text('next_change'),
+      updated_at: new Date().toISOString(),
+    });
+    if (result.error) throw result.error;
+    if (monthly) {
+      const dropped = state.habits.filter((habit) => data.get(`reset-${habit.id}`) === 'drop').map((habit) => habit.id);
+      if (dropped.length) {
+        const archive = await sb.from('habits').update({ archived_at: new Date().toISOString() }).in('id', dropped);
+        if (archive.error) throw archive.error;
+      }
+      shrinkQueue.push(...state.habits.filter((habit) => data.get(`reset-${habit.id}`) === 'shrink').map((habit) => habit.id));
+    }
+    toast('Review saved.');
+  });
+}
+
 function yearScreen() {
   const now = today();
   const year = now.getFullYear();
-  const habit = state.habits.find((item) => item.id === state.yearHabit);
+  const jan1 = new Date(year, 0, 1);
+  const all = state.yearHabit === 'all';
+  const habit = all ? null : state.habits.find((item) => item.id === state.yearHabit);
   const head = h('div', {},
     h('p', { class: 'label' }, `Day ${dayOfYear(now)} of ${daysInYear(year)}`),
     h('h1', { class: 'title' }, String(year)),
   );
-  if (!habit) {
+  if (!state.habits.length || (!all && !habit)) {
     return h('main', { class: 'screen' }, head,
       emptyState('Your year fills in here, one square per day, once you have a habit.', 'Set up a goal', () => { state.tab = 'goals'; render(); }));
   }
-  const done = doneSet(habit.id);
-  const skipped = skipSet(habit.id);
-  const stats = streakStats(habit, done, new Date(year, 0, 1), now, skipped);
-  const rows = yearCells(habit, done, year, now, skipped);
+  const stats = all
+    ? keptStats(state.habits, doneSet, skipSet, jan1, now)
+    : streakStats(habit, doneSet(habit.id), jan1, now, skipSet(habit.id));
+  const rows = all
+    ? keptCells(state.habits, doneSet, skipSet, year, now)
+    : yearCells(habit, doneSet(habit.id), year, now, skipSet(habit.id));
   const cells = [h('span', {})];
   MONTHS.forEach((letter, m) => cells.push(h('span', { class: `m${m === now.getMonth() ? ' now' : ''}` }, letter)));
   rows.forEach((row, i) => {
@@ -806,28 +918,49 @@ function yearScreen() {
     cells.push(h('span', { class: 'n' }, d === 1 || d % 5 === 0 ? d : ''));
     row.forEach((cell) => cells.push(h('span', { class: cell === 'none' ? '' : `c ${cell}` })));
   });
+  const rateLabel = all ? ' of days kept' : stats.unit === 'week' ? ' of weekly targets' : ' of days';
+  const reviewMonday = reviewWeek(now);
+  const reviews = [...state.reviews.entries()].sort((x, y) => (x[0] < y[0] ? 1 : -1));
 
   return h('main', { class: 'screen' },
     head,
     h('div', { class: 'chips' },
+      h('button', { class: 'chip', type: 'button', 'aria-pressed': String(all), onclick: () => { state.yearHabit = 'all'; render(); } }, 'All habits'),
       state.habits.map((item) => h('button', {
-        class: 'chip', type: 'button', 'aria-pressed': String(item.id === habit.id),
+        class: 'chip', type: 'button', 'aria-pressed': String(!all && item.id === habit.id),
         onclick: () => { state.yearHabit = item.id; render(); },
       }, item.title)),
     ),
     h('p', { class: 'stats' },
-      h('span', {}, stats.rate == null ? 'Nothing counted yet' : [h('b', { class: 'big' }, `${stats.rate}%`), stats.unit === 'week' ? ' of weekly targets' : ' of days']),
+      h('span', {}, stats.rate == null ? 'Nothing counted yet' : [h('b', { class: 'big' }, `${stats.rate}%`), rateLabel]),
       h('span', {}, 'Best streak ', h('b', {}, `${stats.best} ${stats.unit}${stats.best === 1 ? '' : 's'}`)),
     ),
     h('div', { class: 'card', style: 'padding: 12px 12px 12px 8px' },
-      h('div', { class: 'year', role: 'img', 'aria-label': `One square per day of ${year} for ${habit.title}: ${stats.done} done of ${stats.total} counted` }, cells),
+      h('div', { class: 'year', role: 'img', 'aria-label': `One square per day of ${year} for ${all ? 'all habits' : habit.title}: ${stats.done} of ${stats.total} counted` }, cells),
     ),
     h('div', { class: 'legend' },
-      h('span', {}, h('i', { class: 'c done' }), 'Done'),
-      h('span', {}, h('i', { class: 'c missed' }), 'Missed'),
-      h('span', {}, h('i', { class: 'c skipped' }), 'Skipped'),
+      h('span', {}, h('i', { class: 'c done' }), all ? 'Kept' : 'Done'),
+      h('span', {}, h('i', { class: 'c missed' }), all ? 'Not kept' : 'Missed'),
+      !all && h('span', {}, h('i', { class: 'c skipped' }), 'Skipped'),
       h('span', {}, h('i', { class: 'c today' }), 'Today'),
       h('span', {}, h('i', { class: 'c ahead' }), 'Not planned or ahead'),
+    ),
+    all && h('p', { class: 'hint' }, 'A day is kept when at least 60% of that day\'s habits are done.'),
+    h('section', { class: 'card' },
+      h('div', {},
+        h('h2', { class: 'card-title' }, 'Weekly reviews'),
+        h('p', { class: 'small muted' }, `Next up: ${weekLabel(reviewMonday)}.`),
+      ),
+      h('button', { class: 'btn secondary', type: 'button', onclick: () => reviewDialog(reviewMonday) }, state.reviews.has(ymd(reviewMonday)) ? 'Edit this review' : 'Review this week'),
+      reviews.map(([weekStart, review]) => h('details', { class: 'review' },
+        h('summary', {}, `Week of ${weekLabel(parseYmd(weekStart))}`),
+        h('div', { class: 'stack' },
+          review.worked && h('p', { class: 'small', style: 'overflow-wrap: anywhere' }, h('span', { class: 'strong' }, 'Worked: '), review.worked),
+          review.blocked && h('p', { class: 'small', style: 'overflow-wrap: anywhere' }, h('span', { class: 'strong' }, 'Got in the way: '), review.blocked),
+          review.next_change && h('p', { class: 'small', style: 'overflow-wrap: anywhere' }, h('span', { class: 'strong' }, 'Change: '), review.next_change),
+          !review.worked && !review.blocked && !review.next_change && h('p', { class: 'small muted' }, 'Saved without notes.'),
+        ),
+      )),
     ),
   );
 }
@@ -1071,7 +1204,7 @@ function setUser(user) {
   }
   if (next) loadEverything();
   else {
-    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), amounts: new Map(), notes: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), tab: 'today', loading: true });
+    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), tab: 'today', loading: true });
     render();
   }
 }
