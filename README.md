@@ -70,3 +70,9 @@ People can switch on one daily notification on Profile. It is sent only when hab
 - `supabase/migrations/0017_reminders.sql` adds the settings and subscription tables and a schedule that calls the service every five minutes.
 - The signing keys and the schedule password are created on the server and kept in Supabase Vault. Only the public key is in `config.js`.
 - On iPhone and iPad, notifications work only after the app is added to the Home Screen.
+
+## Pausing and cheers
+
+- A pause is a row in `habit_pauses` (start day, optional end day). Paused days are passed over everywhere a skipped day is: streaks, calendars, group percentages, the group streak and reminders.
+- A cheer is a row in `cheers`, at most one per person, per group, per day, made through the `send_cheer` database function. The `reminders` service sends the notification.
+- Both come from `supabase/migrations/0018_pauses_and_cheers.sql`.

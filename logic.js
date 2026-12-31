@@ -77,6 +77,13 @@ export function countsOn(habit, date, done, skipped = NONE) {
   return isPlanned(habit, date) && !skipped.has(key);
 }
 
+// Does the Monday-to-Sunday week starting on `monday` contain any day of `days`?
+export function weekTouches(days, monday) {
+  if (!days.size) return false;
+  for (let i = 0; i < 7; i++) if (days.has(ymd(addDays(monday, i)))) return true;
+  return false;
+}
+
 // Days done in the Monday-to-Sunday week that contains `date`.
 export function weekCount(done, date) {
   const monday = mondayOf(date);
@@ -87,10 +94,12 @@ export function weekCount(done, date) {
 
 // For a weekly habit: did last week fall short of its target?
 // Returns { done, target } when it did, otherwise null. A first, partial week is not judged.
-export function lastWeekShort(habit, done, today) {
+// A week with a paused day in it is not judged either. `paused` is the Set of paused days.
+export function lastWeekShort(habit, done, today, paused = NONE) {
   if (!isWeekly(habit)) return null;
   const lastMonday = addDays(mondayOf(today), -7);
   if (habitStart(habit) > lastMonday) return null;
+  if (weekTouches(paused, lastMonday)) return null;
   const count = weekCount(done, lastMonday);
   return count < habit.times_per_week ? { done: count, target: habit.times_per_week } : null;
 }
@@ -135,7 +144,7 @@ export function weekProgress(habit, done, today, skipped = NONE) {
 // so an unchecked habit this morning does not break a streak.
 // A skipped day neither counts nor breaks a streak.
 export function streakStats(habit, done, from, today, skipped = NONE) {
-  if (isWeekly(habit)) return weeklyStats(habit, done, from, today);
+  if (isWeekly(habit)) return weeklyStats(habit, done, from, today, skipped);
   const start = habitStart(habit);
   let day = from > start ? startOfDay(from) : start;
   let total = 0;
@@ -165,7 +174,8 @@ export function streakStats(habit, done, from, today, skipped = NONE) {
 // The same figures for a weekly habit, counted in sessions and in weeks.
 // Each full week counts its target; the current week and a partial first week
 // only count what was done, so they can raise the rate but never lower it.
-function weeklyStats(habit, done, from, today) {
+// A week with a paused day in it is open too: it can add to the totals, never break a streak.
+function weeklyStats(habit, done, from, today, paused = NONE) {
   const target = habit.times_per_week;
   const start = habitStart(habit);
   const thisMonday = mondayOf(today);
@@ -176,7 +186,7 @@ function weeklyStats(habit, done, from, today) {
   let best = 0;
   while (monday <= thisMonday) {
     const count = Math.min(weekCount(done, monday), target);
-    const open = monday.getTime() === thisMonday.getTime() || monday < start;
+    const open = monday.getTime() === thisMonday.getTime() || monday < start || weekTouches(paused, monday);
     hits += count;
     total += open ? count : target;
     if (count >= target) {

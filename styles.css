@@ -507,3 +507,9 @@ dialog .actions .left { margin-right: auto; }
 .install-step > span:last-child { flex: 1; }
 .install-step .icon, .install-step svg { vertical-align: -4px; }
 .install-num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #FF5A36; color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center; }
+
+/* Paused habits and cheers */
+.paused-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px dashed var(--border, #e6d5c8); border-radius: var(--radius-md); background: var(--surface-0); }
+.paused-row .strong { display: block; color: var(--ink-muted); }
+.paused-row .hint { display: block; margin: 0; }
+.cheered { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }

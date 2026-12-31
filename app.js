@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312224';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312224';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312241';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312241';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202612312224';
+} from './logic.js?v=202612312241';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -32,6 +32,9 @@ const state = {
   habits: [],
   checkins: new Map(), // habit id -> Set of 'YYYY-MM-DD' that are done
   skips: new Map(), // habit id -> Set of 'YYYY-MM-DD' that are skipped
+  pauses: [], // { id, habit_id, start_day, end_day }
+  paused: new Map(), // habit id -> Set of 'YYYY-MM-DD' covered by a pause
+  cheers: [], // recent cheers sent or received: { id, group_id, from_user, to_user, day, created_at }
   amounts: new Map(), // habit id -> Map of 'YYYY-MM-DD' -> amount logged (count habits)
   notes: new Map(), // 'YYYY-MM-DD' -> text
   reviews: new Map(), // Monday 'YYYY-MM-DD' -> saved weekly review
@@ -114,8 +117,36 @@ function doneSet(habitId) {
   return state.checkins.get(habitId) || new Set();
 }
 
+// Days that are passed over for a habit: skipped one by one, or covered by a pause.
 function skipSet(habitId) {
-  return state.skips.get(habitId) || new Set();
+  const skipped = state.skips.get(habitId);
+  const paused = state.paused.get(habitId);
+  if (!paused) return skipped || new Set();
+  if (!skipped) return paused;
+  return new Set([...skipped, ...paused]);
+}
+
+function pausedOn(habitId, key) {
+  const days = state.paused.get(habitId);
+  return !!days && days.has(key);
+}
+
+// The pauses of one habit that cover a day.
+function pausesOn(habitId, key) {
+  return state.pauses.filter((row) => row.habit_id === habitId && row.start_day <= key && (row.end_day == null || row.end_day >= key));
+}
+
+// Turns pause rows into a Set of days per habit. Open-ended pauses are filled in for the year ahead.
+function pausedDays(rows) {
+  const map = new Map();
+  const horizon = addDays(today(), 370);
+  for (const row of rows) {
+    const last = row.end_day ? parseYmd(row.end_day) : horizon;
+    if (!map.has(row.habit_id)) map.set(row.habit_id, new Set());
+    const days = map.get(row.habit_id);
+    for (let day = parseYmd(row.start_day); day <= last && day <= horizon; day = addDays(day, 1)) days.add(ymd(day));
+  }
+  return map;
 }
 
 function amountOn(habitId, day) {
@@ -181,7 +212,7 @@ async function loadOwn() {
   const now = today();
   // The whole history is loaded, so past years stay visible and streaks carry over New Year.
 
-  const [profile, goals, habits, checkins, notes, reviews, referrals, myCode] = await Promise.all([
+  const [profile, goals, habits, checkins, notes, reviews, referrals, myCode, pauses] = await Promise.all([
     sb.from('profiles').select('id, display_name, share_progress, avatar_path').eq('id', me).maybeSingle(),
     sb.from('goals').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     sb.from('habits').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
@@ -190,8 +221,9 @@ async function loadOwn() {
     sb.from('reviews').select('week_start, worked, blocked, next_change').eq('user_id', me).order('week_start'),
     sb.rpc('my_referrals'),
     sb.rpc('my_invite_code'),
+    sb.from('habit_pauses').select('id, habit_id, start_day, end_day').eq('user_id', me),
   ]);
-  for (const result of [profile, goals, habits, notes, reviews, referrals, myCode]) if (result.error) throw result.error;
+  for (const result of [profile, goals, habits, notes, reviews, referrals, myCode, pauses]) if (result.error) throw result.error;
   state.referrals = referrals.data || [];
 
   // The invite code is read on its own: group mates can see a profile's name and photo, never its code.
@@ -200,6 +232,8 @@ async function loadOwn() {
   state.habits = habits.data;
   state.checkins = groupCheckins(checkins, 'done');
   state.skips = groupCheckins(checkins, 'skipped');
+  state.pauses = pauses.data || [];
+  state.paused = pausedDays(state.pauses);
   state.amounts = new Map();
   for (const row of checkins) {
     if (row.amount == null) continue;
@@ -217,12 +251,13 @@ async function loadOwn() {
 }
 
 async function loadGroup() {
-  const [groups, members, profiles, progress, streaks] = await Promise.all([
+  const [groups, members, profiles, progress, streaks, cheers] = await Promise.all([
     sb.from('groups').select('id, name, invite_code, owner_id').order('created_at'),
     sb.from('group_members').select('group_id, user_id'),
     sb.from('profiles').select('id, display_name, avatar_path'),
     sb.rpc('group_progress', { today: ymd(today()) }),
     sb.rpc('group_streaks', { today: ymd(today()) }),
+    sb.from('cheers').select('id, group_id, from_user, to_user, day, created_at').gte('day', ymd(addDays(today(), -1))),
   ]);
   for (const result of [groups, members, profiles, progress, streaks]) if (result.error) throw result.error;
 
@@ -231,6 +266,7 @@ async function loadGroup() {
   state.profiles = new Map(profiles.data.map((p) => [p.id, p.display_name]));
   state.progress = new Map(progress.data.map((row) => [row.user_id, row]));
   state.streaks = new Map(streaks.data.map((row) => [row.group_id, row]));
+  state.cheers = cheers.error ? [] : cheers.data || []; // cheers are a nicety: a problem here never hides the group
   await loadAvatars(profiles.data);
 }
 
@@ -441,6 +477,7 @@ async function loadEverything() {
   render();
   if (!state.loadError) {
     loadReminder(); // not awaited: reminders never hold up the journal
+    announceCheers();
     await offerPendingGroup();
     setTimeout(offerInstall, 1500); // gives the browser a moment to say whether it can install the app
   }
@@ -497,6 +534,89 @@ async function offerPendingGroup() {
   }
 }
 
+// ---------- Pausing habits ----------
+
+const PAUSE_LENGTHS = [[3, t('3 days')], [7, t('1 week')], [14, t('2 weeks')], [30, t('1 month')]];
+
+function pauseDialog(habit) {
+  const now = today();
+  const todayKey = ymd(now);
+  const others = state.habits.filter((item) => item.id !== habit.id && !pausedOn(item.id, todayKey));
+  const dateField = h('input', { class: 'input', type: 'date', name: 'until', min: ymd(addDays(now, 1)), value: ymd(addDays(now, 7)) });
+  const dateWrap = h('div', { hidden: true }, field(t('Back on'), dateField, t('The habit returns on this day.')));
+  const length = h('select', { class: 'input', name: 'length', onchange: (event) => { dateWrap.hidden = event.target.value !== 'date'; dateField.required = !dateWrap.hidden; } },
+    PAUSE_LENGTHS.map(([days, label]) => h('option', { value: String(days), selected: days === 7 }, label)),
+    h('option', { value: 'date' }, t('Until a date I pick')),
+    h('option', { value: 'open' }, t('Until I resume it')),
+  );
+  openDialog(
+    t('Pause "{0}"', habit.title),
+    () => h('div', { class: 'stack' },
+      field(t('Pause for'), length),
+      dateWrap,
+      others.length > 0 && h('label', { class: 'check' },
+        h('input', { type: 'checkbox', name: 'all' }),
+        h('span', {}, h('span', { class: 'strong' }, t('Pause all my habits')), h('span', { class: 'hint' }, t('Handy for a holiday or when you are ill.'))),
+      ),
+      h('p', { class: 'hint' }, t('Paused days are never counted as missed. They do not break your streak, lower your group percentages or set off reminders. You can resume at any time.')),
+    ),
+    async (data) => {
+      const choice = data.get('length');
+      let end = null;
+      if (choice === 'date') {
+        const back = data.get('until');
+        if (!back || back <= todayKey) throw new Error(t('Pick a day after today.'));
+        end = ymd(addDays(parseYmd(back), -1));
+      } else if (choice !== 'open') end = ymd(addDays(now, Number(choice) - 1));
+      const habits = data.get('all') ? [habit, ...others] : [habit];
+      const saved = await sb.from('habit_pauses').insert(habits.map((item) => ({ habit_id: item.id, user_id: state.user.id, start_day: todayKey, end_day: end })));
+      if (!saved.error) toast(habits.length > 1 ? t('All your habits are paused.') : t('Habit paused.'));
+      return saved;
+    },
+    [],
+    { submitLabel: t('Pause') },
+  );
+}
+
+// Ends the pause from today on. Days already paused stay passed over.
+async function resumeHabits(habits) {
+  const now = today();
+  const todayKey = ymd(now);
+  const yesterday = ymd(addDays(now, -1));
+  const ids = habits.flatMap((habit) => pausesOn(habit.id, todayKey)).map((row) => row.id);
+  if (!ids.length) return;
+  if (await run(() => sb.from('habit_pauses').update({ end_day: yesterday }).in('id', ids), habits.length > 1 ? t('Your habits are back.') : t('Habit resumed.'))) refresh();
+}
+
+// ---------- Cheers ----------
+
+function nameList(names) {
+  try { return new Intl.ListFormat(LOCALE, { style: 'long', type: 'conjunction' }).format(names); } catch { return names.join(', '); }
+}
+
+async function sendCheer(group, userId, name) {
+  const { data, error } = await sb.rpc('send_cheer', { p_group: group.id, p_to: userId, p_today: ymd(today()) });
+  if (error) { toast(t('We couldn\'t save that. {0}', friendly(error))); return; }
+  if (!data) { toast(t('You already cheered {0} on today.', name)); refresh(); return; }
+  state.cheers.push({ id: data, group_id: group.id, from_user: state.user.id, to_user: userId, day: ymd(today()), created_at: new Date().toISOString() });
+  toast(t('You cheered {0} on.', name));
+  render();
+  // Let their phone know, if they have notifications on. Nothing depends on the answer.
+  try { sb.functions.invoke('reminders', { body: { action: 'cheer', id: data } }).catch(() => {}); } catch { /* optional */ }
+}
+
+// On opening the app, say who cheered the person on since they last looked.
+function announceCheers() {
+  const me = state.user && state.user.id;
+  if (!me) return;
+  const seen = storageGet('cheersSeen') || '';
+  const fresh = state.cheers.filter((cheer) => cheer.to_user === me && cheer.created_at > seen);
+  if (!fresh.length) return;
+  storageSet('cheersSeen', fresh.map((cheer) => cheer.created_at).sort().pop());
+  const names = [...new Set(fresh.map((cheer) => state.profiles.get(cheer.from_user) || t('Member')))];
+  toast(t('{0} cheered you on 👏', nameList(names)));
+}
+
 // ---------- Daily reminder ----------
 
 function pushSupported() {
@@ -523,7 +643,7 @@ function pushWorker() {
 async function loadReminder() {
   try {
     const me = state.user.id;
-    const { data, error } = await sb.from('reminder_settings').select('enabled, remind_at, tz, lang').eq('user_id', me).maybeSingle();
+    const { data, error } = await sb.from('reminder_settings').select('enabled, remind_at, tz, lang, cheer_push').eq('user_id', me).maybeSingle();
     if (error) return;
     state.reminder = data;
     state.pushHere = false;
@@ -570,7 +690,7 @@ async function turnReminderOn(time) {
   const saved = await saveReminder({ enabled: true, remind_at: time });
   if (saved.error) throw saved.error;
   state.pushHere = true;
-  state.reminder = { enabled: true, remind_at: time, tz: localTz(), lang: LANG };
+  state.reminder = { cheer_push: true, ...state.reminder, enabled: true, remind_at: time, tz: localTz(), lang: LANG };
 }
 
 async function sendTestReminder() {
@@ -632,6 +752,17 @@ function reminderCard() {
       ),
     ),
     field(t('Time'), timeInput, t('It can arrive up to 5 minutes after the time you pick.')),
+    on && h('label', { class: 'check' },
+      h('input', {
+        type: 'checkbox', checked: settings.cheer_push !== false,
+        onchange: async (event) => {
+          const wanted = event.target.checked;
+          if (await run(() => saveReminder({ cheer_push: wanted }), wanted ? t('You will hear about cheers.') : t('Cheer notifications are off.'))) state.reminder = { ...state.reminder, cheer_push: wanted };
+          else event.target.checked = !wanted;
+        },
+      }),
+      h('span', {}, h('span', { class: 'strong' }, t('Tell me when someone cheers me on')), h('span', { class: 'hint' }, t('A notification when a group member sends you a cheer.'))),
+    ),
     on && h('button', {
       class: 'btn secondary', type: 'button', style: 'align-self: flex-start',
       onclick: (event) => {
@@ -949,6 +1080,7 @@ function habitMenu(habit, day) {
         }, isSkipped ? t('Undo skip for {0}', dayLabel) : t('Skip {0}', dayLabel)),
         !isWeekly(habit) && !isSkipped && h('p', { class: 'hint' }, t('A skipped day is not counted as missed and does not break your streak.')),
         isWeekly(habit) && h('p', { class: 'hint' }, t('This habit can be done on any day of the week, so there is nothing to skip.')),
+        h('button', { class: 'btn secondary block', type: 'button', onclick: () => { close(); pauseDialog(habit); } }, t('Pause this habit')),
         h('button', { class: 'btn secondary block', type: 'button', onclick: () => { close(); habitDialog(habit); } }, t('Edit habit')),
       ),
       h('div', { class: 'actions' }, h('button', { class: 'btn ghost', type: 'button', onclick: close }, t('Close'))),
@@ -1313,7 +1445,8 @@ function todayScreen() {
   const isToday = day.getTime() === now.getTime();
   const key = ymd(day);
   const earliest = state.loadedFrom ? parseYmd(state.loadedFrom) : now;
-  const shown = state.habits.filter((habit) => isPlanned(habit, day));
+  const shown = state.habits.filter((habit) => isPlanned(habit, day) && !pausedOn(habit.id, key));
+  const pausedNow = state.habits.filter((habit) => pausedOn(habit.id, key));
   const counted = shown.filter((habit) => countsOn(habit, day, doneSet(habit.id), skipSet(habit.id)));
   const doneCount = counted.filter((habit) => doneSet(habit.id).has(key)).length;
   const dateLabel = day.toLocaleDateString(LOCALE, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -1363,7 +1496,7 @@ function todayScreen() {
     const missed = isToday && !done && !skipped ? missedRun(habit, doneSet(habit.id), now, skipSet(habit.id)) : 0;
     const week = weekly ? weekProgress(habit, doneSet(habit.id), day) : null;
     const metThisWeek = weekly && !done && week.done >= week.planned;
-    const short = weekly && isToday && !done ? lastWeekShort(habit, doneSet(habit.id), now) : null;
+    const short = weekly && isToday && !done ? lastWeekShort(habit, doneSet(habit.id), now, skipSet(habit.id)) : null;
     const amount = counts ? amountOn(habit.id, key) : 0;
     const unit = habit.unit ? ` ${habit.unit}` : '';
     const goal = habit.goal_id ? state.goals.find((item) => item.id === habit.goal_id) : null;
@@ -1423,7 +1556,7 @@ function todayScreen() {
     h('section', { class: 'stack' },
       h('h2', { class: 'label' }, t('Habits')),
       !state.habits.length && emptyState(t('No habits yet. Start with one goal and one small habit.'), t('Set up a goal'), () => { state.tab = 'goals'; render(); }),
-      state.habits.length > 0 && !building.length && h('p', { class: 'muted' }, isToday ? t('Nothing is scheduled for today.') : t('Nothing was scheduled for this day.')),
+      state.habits.length > 0 && !building.length && h('p', { class: 'muted' }, pausedNow.length && pausedNow.length === state.habits.length ? t('All your habits are paused.') : isToday ? t('Nothing is scheduled for today.') : t('Nothing was scheduled for this day.')),
       building.map(habitRow),
     ),
     anyDay.length > 0 && h('section', { class: 'stack' },
@@ -1433,6 +1566,25 @@ function todayScreen() {
     quitting.length > 0 && h('section', { class: 'stack' },
       h('h2', { class: 'label' }, t('Staying clear of')),
       quitting.map(habitRow),
+    ),
+    pausedNow.length > 0 && h('section', { class: 'stack' },
+      h('div', { class: 'row between' },
+        h('h2', { class: 'label' }, t('Paused')),
+        isToday && pausedNow.length > 1 && h('button', { class: 'btn ghost small', type: 'button', onclick: () => resumeHabits(pausedNow) }, t('Resume all')),
+      ),
+      pausedNow.map((habit) => {
+        const ends = pausesOn(habit.id, key).map((row) => row.end_day);
+        const until = ends.includes(null) || !ends.length ? null : ends.sort().pop();
+        return h('div', { class: 'paused-row' },
+          h('span', { class: 'grow' },
+            h('span', { class: 'strong' }, habit.title),
+            h('span', { class: 'hint' }, until
+              ? t('Back on {0}', addDays(parseYmd(until), 1).toLocaleDateString(LOCALE, { weekday: 'short', month: 'short', day: 'numeric' }))
+              : t('Until you resume it')),
+          ),
+          isToday && h('button', { class: 'btn secondary small', type: 'button', 'aria-label': t('Resume {0}', habit.title), onclick: () => resumeHabits([habit]) }, t('Resume')),
+        );
+      }),
     ),
     state.habits.length > 0 && h('section', { class: 'stack' },
       h('h2', { class: 'label' }, isToday ? t('This week') : t('That week')),
@@ -1451,6 +1603,7 @@ function habitLine(habit) {
   return h('button', { class: 'line', type: 'button', onclick: () => habitDialog(habit), 'aria-label': t('Edit habit: {0}', habit.title) },
     h('span', { class: 'name' }, habit.title),
     h('span', { class: 'row', style: 'gap: 8px' },
+      pausedOn(habit.id, ymd(today())) && h('span', { class: 'badge neutral' }, t('Paused')),
       habit.kind === 'quit' && h('span', { class: 'badge neutral' }, t('Quit')),
       h('span', { class: 'meta' }, t('{0} of {1} this week', progress.done, progress.planned)),
     ),
@@ -2049,14 +2202,25 @@ function groupScreen() {
       streakBlock(state.streaks.get(group.id)),
       h('hr', { class: 'divider' }),
       progressRow(me, t('{0} (you)', state.profile ? state.profile.display_name : t('You')), state.progress.get(me), ''),
+      (() => {
+        const from = [...new Set(state.cheers.filter((cheer) => cheer.group_id === group.id && cheer.to_user === me && cheer.day === ymd(today())).map((cheer) => state.profiles.get(cheer.from_user) || t('Member')))];
+        return from.length > 0 && h('p', { class: 'cheered' }, t('👏 {0} cheered you on today', nameList(from)));
+      })(),
       !sharing && h('p', { class: 'small muted' }, t('Only you can see your numbers. Switch sharing on below to show them to the group.')),
       others.map((id) => {
         const name = state.profiles.get(id) || t('Member');
         return [
           progressRow(id, name, state.progress.get(id), t('Progress not shared.')),
-          group.owner_id === me && h('div', { class: 'row between' },
-            h('span', {}),
-            h('button', {
+          h('div', { class: 'row between' },
+            (() => {
+              const cheered = state.cheers.some((cheer) => cheer.group_id === group.id && cheer.from_user === me && cheer.to_user === id && cheer.day === ymd(today()));
+              return h('button', {
+                class: 'btn secondary small', type: 'button', disabled: cheered,
+                'aria-label': cheered ? t('You cheered {0} on today', name) : t('Cheer {0} on', name),
+                onclick: (event) => { event.target.disabled = true; sendCheer(group, id, name); },
+              }, cheered ? t('👏 Cheered today') : t('👏 Cheer on'));
+            })(),
+            group.owner_id === me && h('button', {
               class: 'btn ghost small', type: 'button', 'aria-label': t('Remove {0} from {1}', name, group.name),
               onclick: async () => {
                 if (!confirm(t('Remove {0} from "{1}"? They can rejoin with the invite link unless you also make a new one.', name, group.name))) return;
@@ -2431,7 +2595,7 @@ function setUser(user) {
   }
   if (next) loadEverything();
   else {
-    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), avatars: new Map(), referrals: [], tab: 'today', loading: true, loadError: null, groupError: false });
+    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), pauses: [], paused: new Map(), cheers: [], reminder: null, pushHere: false, amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), avatars: new Map(), referrals: [], tab: 'today', loading: true, loadError: null, groupError: false });
     storageSet('pendingJoin', null); // an unanswered group invite does not carry over to the next person on this device
     render();
   }

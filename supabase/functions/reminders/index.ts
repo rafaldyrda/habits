@@ -2,6 +2,7 @@
 // Sends daily habit reminders as push notifications.
 //   GET                      -> the public key browsers need to subscribe
 //   POST {action:"test"}     -> a signed-in person sends a test notification to their own devices
+//   POST {action:"cheer"}    -> tells a group mate that the signed-in person cheered them on
 //   POST {action:"run"}      -> the database schedule (every five minutes) sends what is due
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { newVapid, sendPush } from "./webpush.ts";
@@ -120,13 +121,16 @@ async function sendTo(userId, payload, vapid) {
 // How many of today's habits are still open for this person.
 async function habitsLeft(userId, localDay) {
   const today = parseYmd(localDay);
-  const [habits, checkins] = await Promise.all([
+  const [habits, checkins, pauses] = await Promise.all([
     admin.from("habits").select("id, days, start_date, created_at, times_per_week").eq("user_id", userId).is("archived_at", null),
     admin.from("checkins").select("habit_id, day, status").eq("user_id", userId).gte("day", ymd(mondayOf(today))).lte("day", localDay),
+    admin.from("habit_pauses").select("habit_id").eq("user_id", userId).lte("start_day", localDay).or(`end_day.is.null,end_day.gte.${localDay}`),
   ]);
   if (habits.error) throw habits.error;
   if (checkins.error) throw checkins.error;
-  const done = new Map(), closedToday = new Set();
+  if (pauses.error) throw pauses.error;
+  // A paused habit is closed for today, the same as a skipped one.
+  const done = new Map(), closedToday = new Set(pauses.data.map((row) => row.habit_id));
   for (const row of checkins.data) {
     if (row.status === "done") {
       if (!done.has(row.habit_id)) done.set(row.habit_id, new Set());
@@ -141,6 +145,30 @@ async function habitsLeft(userId, localDay) {
     left++;
   }
   return left;
+}
+
+// Tells the person who was cheered on. Each cheer is announced once, and only by the person who sent it.
+async function announceCheer(senderId, cheerId, vapid) {
+  if (typeof cheerId !== "string" || !/^[0-9a-f-]{36}$/i.test(cheerId)) return { sent: 0 };
+  const { data: cheer } = await admin.from("cheers").select("id, group_id, from_user, to_user, created_at, notified_at").eq("id", cheerId).maybeSingle();
+  if (!cheer || cheer.from_user !== senderId || cheer.notified_at) return { sent: 0 };
+  if (Date.now() - new Date(cheer.created_at).getTime() > 10 * 60 * 1000) return { sent: 0 };
+  const claimed = await admin.from("cheers").update({ notified_at: new Date().toISOString() }).eq("id", cheer.id).is("notified_at", null).select("id");
+  if (claimed.error || !claimed.data.length) return { sent: 0 };
+  const [settings, sender, group] = await Promise.all([
+    admin.from("reminder_settings").select("cheer_push, lang").eq("user_id", cheer.to_user).maybeSingle(),
+    admin.from("profiles").select("display_name").eq("id", cheer.from_user).maybeSingle(),
+    admin.from("groups").select("name").eq("id", cheer.group_id).maybeSingle(),
+  ]);
+  if (!settings.data || settings.data.cheer_push === false) return { sent: 0 };
+  const polish = settings.data.lang === "pl";
+  const name = ((sender.data && sender.data.display_name) || (polish ? "Ktoś z grupy" : "Someone in your group")).slice(0, 40);
+  const groupName = ((group.data && group.data.name) || "").slice(0, 60);
+  const text = polish
+    ? { title: `${name} Ci kibicuje 👏`, body: groupName ? `Grupa „${groupName}” trzyma za Ciebie kciuki. Tak trzymaj.` : "Tak trzymaj." }
+    : { title: `${name} cheered you on 👏`, body: groupName ? `From your group "${groupName}". Keep going.` : "Keep going." };
+  const result = await sendTo(cheer.to_user, { ...text, tag: "cheer", url: "./" }, vapid);
+  return { sent: result.sent };
 }
 
 async function runDue(vapid) {
@@ -178,10 +206,13 @@ Deno.serve(async (req) => {
       return json(await runDue(vapid));
     }
 
+    const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const { data, error } = await admin.auth.getUser(token);
+    if (error || !data || !data.user) return json({ error: "You need to sign in first." }, 401);
+
+    if (body.action === "cheer") return json(await announceCheer(data.user.id, body.id, vapid));
+
     if (body.action === "test") {
-      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-      const { data, error } = await admin.auth.getUser(token);
-      if (error || !data || !data.user) return json({ error: "You need to sign in first." }, 401);
       const text = body.lang === "pl"
         ? { title: "Habit Journal", body: "Przypomnienia działają. Do zobaczenia o wybranej godzinie." }
         : { title: "Habit Journal", body: "Reminders are working. See you at the time you picked." };
