@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312344';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312344';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312352';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312352';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202612312344';
+} from './logic.js?v=202612312352';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -587,7 +587,7 @@ function startChallengeDialog(group) {
   const name = h('input', { class: 'input', name: 'name', required: true, maxlength: 60, placeholder: t('30 days of reading') });
   const habit = h('input', { class: 'input', name: 'habit', required: true, maxlength: 120, placeholder: t('Read 10 pages') });
   openDialog(
-    t('Start a challenge'),
+    t('Start a group challenge'),
     () => h('div', { class: 'stack' },
       h('div', { class: 'chips' }, CHALLENGE_IDEAS.map(([ideaName, ideaHabit]) => h('button', {
         class: 'chip', type: 'button', onclick: () => { name.value = ideaName; habit.value = ideaHabit; },
@@ -613,14 +613,14 @@ function startChallengeDialog(group) {
         p_today: ymd(today()),
       });
       if (!result.error) {
-        toast(t('Challenge started. Your group has been told.'));
+        toast(t('Group challenge started. Your group has been told.'));
         // Let the group's phones know. Nothing depends on the answer.
         try { sb.functions.invoke('reminders', { body: { action: 'challenge', id: result.data } }).catch(() => {}); } catch { /* optional */ }
       }
       return result;
     },
     [],
-    { submitLabel: t('Start challenge') },
+    { submitLabel: t('Start group challenge') },
   );
 }
 
@@ -637,7 +637,7 @@ function editChallengeDialog(challenge) {
   const upcoming = challenge.status === 'upcoming';
   const weekdays = challenge.days.length === 5 && !challenge.days.includes(0) && !challenge.days.includes(6);
   openDialog(
-    t('Edit challenge'),
+    t('Edit group challenge'),
     () => h('div', { class: 'stack' },
       field(t('Challenge name'), h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: challenge.name })),
       field(t('The one habit everyone does'), h('input', { class: 'input', name: 'habit', required: true, maxlength: 120, value: challenge.habit_title })),
@@ -664,7 +664,7 @@ function editChallengeDialog(challenge) {
       if (!result.error) toast(t('Challenge saved.'));
       return result;
     },
-    [{ label: t('Delete challenge'), danger: true, run: deleteChallengeAction(challenge) }],
+    [{ label: t('Delete group challenge'), danger: true, run: deleteChallengeAction(challenge) }],
   );
 }
 
@@ -715,7 +715,7 @@ function challengeCard(group, challenge) {
       );
     }
     return h('div', { class: 'challenge invite' },
-      h('div', { class: 'row between' }, kicker(t('New challenge')), manage),
+      h('div', { class: 'row between' }, kicker(t('New group challenge')), manage),
       h('h3', { class: 'card-title' }, challenge.name),
       h('p', { class: 'small muted' }, t('Started by {0}', nameOf(challenge.created_by)), ' · ', upcoming ? t('begins {0}', challengeDate(challenge.start_day)) : t('began {0}', challengeDate(challenge.start_day))),
       h('div', { class: 'challenge-habit' },
@@ -738,15 +738,17 @@ function challengeCard(group, challenge) {
   const doneToday = challenge.members.filter((member) => member.today_done).length;
   const ordered = [...challenge.members].sort((x, y) => (x.user_id === me ? -1 : y.user_id === me ? 1 : 0));
   return h('div', { class: 'challenge' },
-    h('div', { class: 'row between' }, kicker(upcoming ? t('Challenge · starts {0}', challengeDate(challenge.start_day)) : t('Challenge · day {0} of {1}', challenge.day_number, challenge.length_days)), manage),
+    h('div', { class: 'row between' }, kicker(t('Group challenge')), manage),
     h('h3', { class: 'card-title' }, challenge.name),
     h('p', { class: 'small muted' }, `${challenge.habit_title} · ${challengeDaysLabel(challenge)}`),
+    upcoming && h('p', { class: 'small strong' }, t('Starts {0}', challengeDate(challenge.start_day))),
     !upcoming && h('div', { class: 'challenge-bar', role: 'img', 'aria-label': t('Day {0} of {1}', challenge.day_number, challenge.length_days) },
       h('span', { style: `width: ${Math.round((challenge.day_number / challenge.length_days) * 100)}%` })),
     !upcoming && h('div', { class: 'row between small' },
-      h('b', {}, t('{0} of {1} done today', doneToday, challenge.members.length)),
+      h('b', {}, t('Day {0} of {1}', challenge.day_number, challenge.length_days)),
       h('span', { class: 'muted' }, `${challenge.length_days - challenge.day_number} ${tn(challenge.length_days - challenge.day_number, 'day')} ${t('to go')}`),
     ),
+    !upcoming && h('p', { class: 'small strong' }, t('{0} of {1} done today', doneToday, challenge.members.length)),
     upcoming && h('p', { class: 'small muted' }, whoIsIn),
     !upcoming && h('p', { class: 'hint' }, t('The squares show each person\'s last 7 challenge days.')),
     !upcoming && ordered.map((member) => {
@@ -807,7 +809,7 @@ function challengeFinish(challenge, nameOf, kicker) {
   };
   const stat = (value, label) => h('div', { class: 'stat' }, h('b', {}, value), h('span', {}, label));
   return h('div', { class: 'challenge' },
-    kicker(t('Challenge complete')),
+    kicker(t('Group challenge complete')),
     h('h3', { class: 'card-title' }, challenge.name),
     h('div', { class: 'statrow' }, stat(t('{0} of {1}', finished, members.length), t('finished')), stat(`${share}%`, t('of days done')), stat(String(totalDone), t('days in total'))),
     members.map((member) => {
@@ -2523,7 +2525,7 @@ function groupScreen() {
       h('p', { class: 'small muted' }, t('Invite code: '), h('span', { class: 'code' }, group.invite_code)),
       streakBlock(state.streaks.get(group.id)),
       challengeBlocks(group),
-      h('button', { class: 'btn secondary block', type: 'button', onclick: () => startChallengeDialog(group) }, t('Start a challenge')),
+      h('button', { class: 'btn secondary block', type: 'button', onclick: () => startChallengeDialog(group) }, t('Start a group challenge')),
       h('hr', { class: 'divider' }),
       progressRow(me, t('{0} (you)', state.profile ? state.profile.display_name : t('You')), state.progress.get(me), ''),
       (() => {

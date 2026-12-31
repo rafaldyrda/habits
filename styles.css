@@ -535,3 +535,7 @@ dialog .actions .left { margin-right: auto; }
 .challenge .btn { white-space: nowrap; flex: none; }
 .challenge .btn.grow { flex: 1; }
 .challenge-member .row.between { flex-wrap: wrap; gap: 8px; }
+.challenge .challenge-kicker { white-space: normal; min-width: 0; flex: 1; align-items: flex-start; line-height: 1.35; }
+.challenge .challenge-kicker svg { flex: none; margin-top: 2px; }
+.challenge.invite > .row:last-child { flex-wrap: wrap; }
+.challenge .btn.grow { flex: 1 1 auto; }

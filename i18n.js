@@ -644,5 +644,15 @@ const PL = {
  "Only the person who started this challenge can change it.": "Tylko osoba, która zaczęła to wyzwanie, może je zmienić.",
  "This challenge has already finished.": "To wyzwanie już się zakończyło.",
  "Only the person who started this challenge or the group owner can delete it.": "Tylko osoba, która zaczęła to wyzwanie, albo właściciel grupy może je usunąć.",
- "Challenge saved.": "Wyzwanie zapisane."
+ "Challenge saved.": "Wyzwanie zapisane.",
+ "Start a group challenge": "Zacznij wyzwanie grupy",
+ "Start group challenge": "Zacznij wyzwanie grupy",
+ "New group challenge": "Nowe wyzwanie grupy",
+ "Group challenge · starts {0}": "Wyzwanie grupy · start: {0}",
+ "Group challenge · day {0} of {1}": "Wyzwanie grupy · dzień {0} z {1}",
+ "Group challenge complete": "Wyzwanie grupy ukończone",
+ "Edit group challenge": "Edytuj wyzwanie grupy",
+ "Delete group challenge": "Usuń wyzwanie grupy",
+ "Group challenge started. Your group has been told.": "Wyzwanie grupy rozpoczęte. Grupa została powiadomiona.",
+ "Join group challenge": "Dołącz do wyzwania grupy"
 };
