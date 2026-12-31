@@ -38,6 +38,7 @@ const state = {
   members: [], // { group_id, user_id }
   profiles: new Map(), // user id -> nickname
   avatars: new Map(), // user id -> temporary link to that person's photo
+  referrals: [], // people who joined with this person's invite code: { display_name, joined_at }
   progress: new Map(), // user id -> { day_pct, week_pct, month_pct }
   streaks: new Map(), // group id -> { current_streak, best_streak, kept_today, sharing_today }
   authMode: 'signin',
@@ -126,6 +127,7 @@ function friendly(error) {
   if (/rate limit/i.test(message)) return 'Too many emails were sent in the last hour. Try again later.';
   if (/Invalid login credentials/i.test(message)) return 'That email and password do not match an account.';
   if (/Email not confirmed/i.test(message)) return 'Confirm your email first: open the link we sent you.';
+  if (/Database error saving new user/i.test(message)) return 'We could not create your account. Check your invite code and try again.';
   if (/Failed to fetch|NetworkError/i.test(message)) return 'We could not reach the server. Check your connection and try again.';
   return message;
 }
@@ -170,15 +172,17 @@ async function loadOwn() {
   const lookback = new Date(now.getFullYear(), now.getMonth() - 1, 1); // all of last month
   const from = ymd(lookback < jan1 ? lookback : jan1);
 
-  const [profile, goals, habits, checkins, notes, reviews] = await Promise.all([
-    sb.from('profiles').select('id, display_name, share_progress, avatar_path').eq('id', me).maybeSingle(),
+  const [profile, goals, habits, checkins, notes, reviews, referrals] = await Promise.all([
+    sb.from('profiles').select('id, display_name, share_progress, avatar_path, invite_code').eq('id', me).maybeSingle(),
     sb.from('goals').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     sb.from('habits').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     fetchAll(() => sb.from('checkins').select('habit_id, day, status, amount').eq('user_id', me).gte('day', from).order('day')),
     sb.from('notes').select('day, body').eq('user_id', me).gte('day', from),
     sb.from('reviews').select('week_start, worked, blocked, next_change').eq('user_id', me).gte('week_start', from).order('week_start'),
+    sb.rpc('my_referrals'),
   ]);
-  for (const result of [profile, goals, habits, notes, reviews]) if (result.error) throw result.error;
+  for (const result of [profile, goals, habits, notes, reviews, referrals]) if (result.error) throw result.error;
+  state.referrals = referrals.data || [];
 
   state.profile = profile.data;
   state.goals = goals.data;
@@ -1353,8 +1357,37 @@ function yearScreen() {
   );
 }
 
+// A group invite also carries the sharer's own invite code, so someone new can sign up with it.
 function inviteLink(group) {
-  return `${location.origin}${location.pathname}?join=${group.invite_code}`;
+  const mine = state.profile && state.profile.invite_code ? `&invite=${state.profile.invite_code}` : '';
+  return `${location.origin}${location.pathname}?join=${group.invite_code}${mine}`;
+}
+
+function appInviteLink() {
+  return `${location.origin}${location.pathname}?invite=${state.profile ? state.profile.invite_code : ''}`;
+}
+
+async function shareAppInvite() {
+  const link = appInviteLink();
+  try {
+    if (navigator.share) await navigator.share({ title: 'Habit journal', text: 'Join me on Habit journal. This link has my invite code.', url: link });
+    else {
+      await navigator.clipboard.writeText(link);
+      toast('Invite link copied.');
+    }
+  } catch (error) {
+    if (error && error.name !== 'AbortError') prompt('Copy this invite link:', link);
+  }
+}
+
+async function copyInviteCode() {
+  const code = state.profile ? state.profile.invite_code : '';
+  try {
+    await navigator.clipboard.writeText(code);
+    toast('Invite code copied.');
+  } catch {
+    prompt('Copy this invite code:', code);
+  }
 }
 
 async function copyInvite(group) {
@@ -1570,6 +1603,26 @@ function profileScreen() {
         h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Change password', onclick: passwordDialog }, 'Change'),
       ),
     ),
+    h('section', { class: 'card' },
+      h('div', {},
+        h('h2', { class: 'card-title' }, 'Invite people'),
+        h('p', { class: 'small muted' }, 'This app is invite-only. Someone needs your code to create an account.'),
+      ),
+      h('div', { class: 'invite-code', 'aria-label': 'Your invite code' }, state.profile && state.profile.invite_code ? state.profile.invite_code : ''),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn primary grow', type: 'button', onclick: shareAppInvite }, 'Share invite link'),
+        h('button', { class: 'btn secondary', type: 'button', onclick: copyInviteCode }, 'Copy code'),
+      ),
+      h('hr', { class: 'divider' }),
+      h('div', { class: 'stack' },
+        h('p', { class: 'heading-sm' }, state.referrals.length === 1 ? '1 person has joined with your code' : `${state.referrals.length} people have joined with your code`),
+        state.referrals.map((person) => h('div', { class: 'shared-line' },
+          h('span', { style: 'overflow-wrap: anywhere' }, person.display_name),
+          h('span', { class: 'small muted', style: 'white-space: nowrap' }, `Joined ${new Date(person.joined_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`),
+        )),
+        !state.referrals.length && h('p', { class: 'small muted' }, 'When someone signs up with your code, they will be listed here.'),
+      ),
+    ),
     h('button', { class: 'btn secondary block', type: 'button', onclick: () => sb.auth.signOut() }, 'Sign out'),
     h('section', { class: 'card' },
       h('div', {},
@@ -1644,10 +1697,15 @@ function authScreen() {
       let result;
       try {
         if (creating) {
+          const invite = data.get('invite').trim().toUpperCase();
+          const check = await sb.rpc('check_invite', { code: invite });
+          if (check.error) throw check.error;
+          if (!check.data) throw new Error('That invite code is not valid. Ask the person who invited you to check it.');
           result = await sb.auth.signUp({
             email, password,
-            options: { data: { display_name: data.get('name').trim() }, emailRedirectTo: `${location.origin}${location.pathname}` },
+            options: { data: { display_name: data.get('name').trim(), invite_code: invite }, emailRedirectTo: `${location.origin}${location.pathname}` },
           });
+          if (!result.error) storageSet('pendingInvite', null);
           if (!result.error && !result.data.session) {
             state.authMessage = `Check ${email} for a link to confirm your account, then sign in.`;
             state.authMode = 'signin';
@@ -1668,6 +1726,7 @@ function authScreen() {
       }
     },
   },
+    creating && field('Invite code', h('input', { class: 'input code upper', name: 'invite', required: true, maxlength: 20, autocomplete: 'off', autocapitalize: 'characters', value: storageGet('pendingInvite') || '' }), 'This app is invite-only. Ask a member for their code or invite link.'),
     creating && field('Nickname', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, autocomplete: 'nickname' }), 'This is what your group sees. It does not have to be your real name.'),
     field('Email', h('input', { class: 'input', name: 'email', type: 'email', required: true, autocomplete: 'email' })),
     field('Password', h('input', { class: 'input', name: 'password', type: 'password', required: true, minlength: 8, autocomplete: creating ? 'new-password' : 'current-password' }), creating && 'At least 8 characters.'),
@@ -1736,17 +1795,22 @@ function setUser(user) {
   }
   if (next) loadEverything();
   else {
-    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), avatars: new Map(), tab: 'today', loading: true });
+    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), avatars: new Map(), referrals: [], tab: 'today', loading: true });
     render();
   }
 }
 
 // An invite link looks like ?join=<code>. Remember the code until the person is signed in.
-const joinCode = new URLSearchParams(location.search).get('join');
-if (joinCode) {
-  storageSet('pendingJoin', joinCode);
-  history.replaceState(null, '', location.pathname);
+// An app invite link looks like ?invite=<code>: it opens the sign-up form with the code filled in.
+const params = new URLSearchParams(location.search);
+const joinCode = params.get('join');
+const inviteCode = params.get('invite');
+if (joinCode) storageSet('pendingJoin', joinCode);
+if (inviteCode) {
+  storageSet('pendingInvite', inviteCode.trim().toUpperCase().slice(0, 20));
+  state.authMode = 'signup';
 }
+if (joinCode || inviteCode) history.replaceState(null, '', location.pathname);
 
 // A password-reset link brings the person back signed in, and the app then asks for the new password.
 let resetPending = /[#&?]type=recovery/.test(location.hash) || /[?&]type=recovery/.test(location.search);

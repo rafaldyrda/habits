@@ -14,6 +14,8 @@ A small personal tracking app in the spirit of a bullet journal: set goals for t
 
 The **Profile** tab holds your photo, nickname, email and password changes, sign out, and account deletion. Photos are stored privately and are visible only to you and the members of your groups.
 
+The app is **invite-only**. Each person has their own invite code, shown on the Profile tab with a shareable link. A new account can only be created with a valid code, and the Profile tab lists who joined with yours. The check runs in the database, so it cannot be bypassed.
+
 Forgotten passwords can be reset from the sign-in screen by email, and changed from the Group screen once signed in.
 
 ## How it is built
