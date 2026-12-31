@@ -190,30 +190,43 @@ function weeklyStats(habit, done, from, today) {
   return { total, done: hits, rate: total ? Math.round((hits / total) * 100) : null, best, current: run, unit: 'week' };
 }
 
+// One habit on one day: 'done', 'skipped', 'missed', 'today', 'ahead' or 'off'.
+export function cellState(habit, done, day, today, skipped = NONE) {
+  const key = ymd(day);
+  if (done.has(key)) return 'done';
+  if (skipped.has(key)) return 'skipped';
+  if (day.getTime() === today.getTime()) return 'today';
+  if (day > today) return 'ahead';
+  if (isWeekly(habit) || day < habitStart(habit) || !isScheduled(habit, day)) return 'off';
+  return 'missed';
+}
+
 // The "year in pixels" grid: 31 rows (days) by 12 columns (months).
-// Each cell is 'none' (no such date), 'done', 'skipped', 'missed', 'today', 'ahead' or 'off'.
+// Each cell is 'none' (no such date) or a cellState.
 export function yearCells(habit, done, year, today, skipped = NONE) {
-  const start = habitStart(habit);
   const rows = [];
   for (let d = 1; d <= 31; d++) {
     const row = [];
     for (let m = 0; m < 12; m++) {
       const day = new Date(year, m, d);
-      if (day.getMonth() !== m) {
-        row.push('none');
-        continue;
-      }
-      const key = ymd(day);
-      if (done.has(key)) row.push('done');
-      else if (skipped.has(key)) row.push('skipped');
-      else if (day.getTime() === today.getTime()) row.push('today');
-      else if (day > today) row.push('ahead');
-      else if (isWeekly(habit) || day < start || !isScheduled(habit, day)) row.push('off');
-      else row.push('missed');
+      row.push(day.getMonth() !== m ? 'none' : cellState(habit, done, day, today, skipped));
     }
     rows.push(row);
   }
   return rows;
+}
+
+export function daysInMonth(year, month) {
+  return new Date(year, month + 1, 0).getDate();
+}
+
+// One habit across one month: a cellState per day, first day first.
+export function monthCells(habit, done, year, month, today, skipped = NONE) {
+  const cells = [];
+  for (let d = 1; d <= daysInMonth(year, month); d++) {
+    cells.push(cellState(habit, done, new Date(year, month, d), today, skipped));
+  }
+  return cells;
 }
 
 // ---------- Kept days ----------
@@ -261,30 +274,36 @@ export function keptStats(habits, doneOf, skippedOf, from, today) {
   return { total, done: hits, rate: total ? Math.round((hits / total) * 100) : null, best, current: run, unit: 'day' };
 }
 
-// The year grid for all habits together: 'done' marks a kept day.
+// All habits together on one day: 'done' marks a kept day.
+export function keptState(habits, doneOf, skippedOf, day, today) {
+  if (day > today) return 'ahead';
+  const score = dayScore(habits, doneOf, skippedOf, day);
+  if (score.kept) return 'done';
+  if (day.getTime() === today.getTime()) return 'today';
+  return score.planned === 0 ? 'off' : 'missed';
+}
+
+// The year grid for all habits together.
 export function keptCells(habits, doneOf, skippedOf, year, today) {
   const rows = [];
   for (let d = 1; d <= 31; d++) {
     const row = [];
     for (let m = 0; m < 12; m++) {
       const day = new Date(year, m, d);
-      if (day.getMonth() !== m) {
-        row.push('none');
-        continue;
-      }
-      if (day > today) {
-        row.push('ahead');
-        continue;
-      }
-      const score = dayScore(habits, doneOf, skippedOf, day);
-      if (score.kept) row.push('done');
-      else if (day.getTime() === today.getTime()) row.push('today');
-      else if (score.planned === 0) row.push('off');
-      else row.push('missed');
+      row.push(day.getMonth() !== m ? 'none' : keptState(habits, doneOf, skippedOf, day, today));
     }
     rows.push(row);
   }
   return rows;
+}
+
+// One month for all habits together: a keptState per day.
+export function keptMonthCells(habits, doneOf, skippedOf, year, month, today) {
+  const cells = [];
+  for (let d = 1; d <= daysInMonth(year, month); d++) {
+    cells.push(keptState(habits, doneOf, skippedOf, new Date(year, month, d), today));
+  }
+  return cells;
 }
 
 // Which week a review is about: on a Sunday, the week ending today;

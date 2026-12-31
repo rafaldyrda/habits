@@ -8,7 +8,7 @@ A small personal tracking app in the spirit of a bullet journal: set goals for t
 - **Habits to quit**: a habit can be one to build or one to quit. Quit habits ask what you will do instead, and each day you confirm you stayed clear.
 - **Counts and weekly targets**: a habit can have a daily amount to reach, such as 8 glasses, and can be set as "so many times a week" on any days.
 - **Goals**: yearly goals with an optional number target, and the habits that feed each one.
-- **Year**: one square per day for each habit, with completion rate and best streak. The "All habits" view shows kept days: days with at least 60% of habits done.
+- **Calendar**: opens on the current month, with one row per habit and one square per day, so you can see each habit's completion day by day. Switch to the year view for one square per day across the whole year, with completion rate and best streak. The "All habits" view shows kept days: days with at least 60% of habits done.
 - **Weekly review**: a short look back at the week with three prompts, offered from Sunday to Tuesday and always available from the Year screen. The first review of a month also asks whether to keep, shrink or drop each habit.
 - **Group**: create a group or join one by invite link. Once you switch sharing on, members see three percentages for you: today, this week and this month. Each group also has a shared streak that grows on every day all its sharing members keep their day. They never see your habits, goals or notes.
 

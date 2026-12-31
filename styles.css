@@ -352,7 +352,11 @@ a { color: var(--brand-700); }
 .year .c { height: 11px; border-radius: 3px; }
 .c.done { background: var(--brand-500); }
 .c.missed { background: var(--missed); }
-.c.skipped { background: var(--brand-100); }
+.c.skipped { background: var(--surface-0); box-shadow: inset 0 0 0 2px var(--missed); }
+.c.partial { background: var(--brand-300); }
+.strip { display: grid; gap: 2px; }
+.strip .c { height: 18px; border-radius: 3px; }
+.strip.nums span { font-size: 10px; line-height: 12px; color: var(--ink-muted); text-align: center; white-space: nowrap; overflow: visible; }
 .c.today { background: var(--slate-100); box-shadow: inset 0 0 0 1px var(--ink); }
 .c.ahead, .c.off { background: var(--surface-0); box-shadow: inset 0 0 0 1px var(--surface-200); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; line-height: 18px; }

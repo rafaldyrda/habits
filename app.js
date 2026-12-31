@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
-  habitStart, dayScore, keptStats, keptCells, reviewWeek,
+  habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
 } from './logic.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -31,6 +31,8 @@ const state = {
   viewDay: null, // the day shown on the Today screen; null means today
   loadedFrom: null, // earliest day whose check-ins are loaded
   yearHabit: null,
+  calendarView: 'month', // the Year tab opens on the current month
+  monthOffset: 0, // 0 = this month, -1 = last month
   groups: [],
   members: [], // { group_id, user_id }
   profiles: new Map(), // user id -> nickname
@@ -162,7 +164,7 @@ async function loadOwn() {
   const me = state.user.id;
   const now = today();
   const jan1 = new Date(now.getFullYear(), 0, 1);
-  const lookback = addDays(now, -21);
+  const lookback = new Date(now.getFullYear(), now.getMonth() - 1, 1); // all of last month
   const from = ymd(lookback < jan1 ? lookback : jan1);
 
   const [profile, goals, habits, checkins, notes, reviews] = await Promise.all([
@@ -544,6 +546,8 @@ function habitDialog(habit, goalId) {
       h('label', {}, h('input', { type: 'radio', name: 'measure', value: 'yesno', checked: !hasTarget, onchange: () => { targetRow.hidden = true; } }), 'Done or not'),
       h('label', {}, h('input', { type: 'radio', name: 'measure', value: 'number', checked: hasTarget, onchange: () => { targetRow.hidden = false; } }), 'A number'),
     ),
+    h('p', { class: 'hint' }, h('span', { class: 'strong' }, 'Done or not: '), 'one tap marks the day done. Best for simple habits like making the bed.'),
+    h('p', { class: 'hint' }, h('span', { class: 'strong' }, 'A number: '), 'you set a daily amount, like 8 glasses or 20 minutes. You log how much you did, and the day is done when you reach the amount.'),
   );
   openDialog(habit ? 'Edit habit' : 'Add a habit', () => [
     !habit && h('p', { class: 'muted' }, 'A habit is a small action you repeat. It appears on the Today screen on the days you pick, and you tap it there to check it off. Link it to a goal to see the two together.'),
@@ -554,6 +558,8 @@ function habitDialog(habit, goalId) {
         h('label', {}, h('input', { type: 'radio', name: 'kind', value: 'build', checked: !isQuit, onchange: syncKind }), 'Build'),
         h('label', {}, h('input', { type: 'radio', name: 'kind', value: 'quit', checked: isQuit, onchange: syncKind }), 'Quit'),
       ),
+      h('p', { class: 'hint' }, h('span', { class: 'strong' }, 'Build: '), 'something you want to do more of, like running or reading. You check it off on the days you do it.'),
+      h('p', { class: 'hint' }, h('span', { class: 'strong' }, 'Quit: '), 'something you want to stop, like scrolling in bed. Each day you confirm that you stayed clear, and you name what you will do instead.'),
     ),
     field('Habit', titleInput, 'Keep it small enough to do on a bad day.'),
     cueField,
@@ -894,24 +900,109 @@ function reviewDialog(monday) {
   });
 }
 
+// The month calendar: one row per habit, one square per day of the month.
+function monthView(first, now) {
+  const year = first.getFullYear();
+  const month = first.getMonth();
+  const count = daysInMonth(year, month);
+  const columns = `grid-template-columns: repeat(${count}, minmax(0, 1fr))`;
+  const strip = (cells, label) => h('div', { class: 'strip', style: columns, role: 'img', 'aria-label': label },
+    cells.map((cell) => h('span', { class: `c ${cell}` })));
+  const numbers = h('div', { class: 'strip nums', style: columns, 'aria-hidden': 'true' },
+    Array.from({ length: count }, (_, i) => h('span', {}, i === 0 || (i + 1) % 5 === 0 ? i + 1 : '')));
+
+  const kept = keptMonthCells(state.habits, doneSet, skipSet, year, month, now);
+  const keptDone = kept.filter((cell) => cell === 'done').length;
+  const keptCounted = keptDone + kept.filter((cell) => cell === 'missed').length;
+
+  const rows = state.habits.map((habit) => {
+    const cells = monthCells(habit, doneSet(habit.id), year, month, now, skipSet(habit.id));
+    // A day with some of a daily amount logged, but not all of it, shows as part done.
+    if (habit.target_count != null) {
+      cells.forEach((cell, i) => {
+        if ((cell === 'missed' || cell === 'today') && amountOn(habit.id, ymd(new Date(year, month, i + 1))) > 0) cells[i] = 'partial';
+      });
+    }
+    const done = cells.filter((cell) => cell === 'done').length;
+    const planned = done + cells.filter((cell) => cell === 'missed' || cell === 'partial').length;
+    const summary = isWeekly(habit) ? `${done} ${done === 1 ? 'time' : 'times'}` : `${done} of ${planned} days`;
+    return h('div', { class: 'stack', style: 'gap: 6px' },
+      h('div', { class: 'shared-line' },
+        h('span', { class: 'heading-sm', style: 'overflow-wrap: anywhere' }, habit.title),
+        h('span', { class: 'small muted', style: 'white-space: nowrap' }, summary),
+      ),
+      strip(cells, `${habit.title}: ${summary} in this month`),
+    );
+  });
+
+  return [
+    h('p', { class: 'stats' },
+      h('span', {}, keptCounted ? [h('b', { class: 'big' }, `${keptDone} of ${keptCounted}`), ' days kept'] : 'Nothing counted yet this month'),
+    ),
+    h('div', { class: 'card' },
+      numbers,
+      h('div', { class: 'stack', style: 'gap: 6px' },
+        h('div', { class: 'shared-line' },
+          h('span', { class: 'heading-sm' }, 'All habits'),
+          h('span', { class: 'small muted', style: 'white-space: nowrap' }, 'kept days'),
+        ),
+        strip(kept, `All habits: ${keptDone} of ${keptCounted} days kept in this month`),
+      ),
+      h('hr', { class: 'divider' }),
+      rows,
+    ),
+    h('div', { class: 'legend' },
+      h('span', {}, h('i', { class: 'c done' }), 'Done'),
+      h('span', {}, h('i', { class: 'c partial' }), 'Part done'),
+      h('span', {}, h('i', { class: 'c missed' }), 'Missed'),
+      h('span', {}, h('i', { class: 'c skipped' }), 'Skipped'),
+      h('span', {}, h('i', { class: 'c today' }), 'Today'),
+      h('span', {}, h('i', { class: 'c ahead' }), 'Not planned or ahead'),
+    ),
+    h('p', { class: 'hint' }, 'Each row is one habit and each square is one day of the month. In the "All habits" row, a filled day is a kept day: at least 60% of that day\'s habits done.'),
+  ];
+}
+
 function yearScreen() {
   const now = today();
   const year = now.getFullYear();
   const jan1 = new Date(year, 0, 1);
   const all = state.yearHabit === 'all';
   const habit = all ? null : state.habits.find((item) => item.id === state.yearHabit);
-  const head = h('div', {},
-    h('p', { class: 'label' }, `Day ${dayOfYear(now)} of ${daysInYear(year)}`),
-    h('h1', { class: 'title' }, String(year)),
+  const monthly = state.calendarView === 'month';
+  // Months can be browsed back to the earliest one whose check-ins are loaded.
+  const earliest = state.loadedFrom ? parseYmd(state.loadedFrom) : now;
+  const minOffset = (earliest.getFullYear() - now.getFullYear()) * 12 + (earliest.getMonth() - now.getMonth());
+  if (state.monthOffset > 0 || state.monthOffset < minOffset) state.monthOffset = 0;
+  const shown = new Date(now.getFullYear(), now.getMonth() + state.monthOffset, 1);
+  const monthName = shown.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const move = (step) => () => { state.monthOffset += step; render(); };
+  const head = h('div', { class: 'stack' },
+    h('div', { class: 'row between' },
+      h('div', { class: 'grow' },
+        h('p', { class: 'label' }, `Day ${dayOfYear(now)} of ${daysInYear(year)}`),
+        h('h1', { class: 'title' }, monthly ? monthName : String(year)),
+      ),
+      monthly && h('div', { class: 'daynav', style: 'margin: 0' },
+        h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Previous month', disabled: state.monthOffset <= minOffset, onclick: move(-1) }, icon('prev', 22, 2)),
+        h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Next month', disabled: state.monthOffset >= 0, onclick: move(1) }, icon('next', 22, 2)),
+      ),
+    ),
+    h('div', { class: 'switch', role: 'group', 'aria-label': 'Calendar view' },
+      h('button', { type: 'button', 'aria-pressed': String(monthly), onclick: () => { state.calendarView = 'month'; render(); } }, 'Month'),
+      h('button', { type: 'button', 'aria-pressed': String(!monthly), onclick: () => { state.calendarView = 'year'; render(); } }, 'Year'),
+    ),
   );
-  if (!state.habits.length || (!all && !habit)) {
+  if (!state.habits.length || (!monthly && !all && !habit)) {
     return h('main', { class: 'screen' }, head,
-      emptyState('Your year fills in here, one square per day, once you have a habit.', 'Set up a goal', () => { state.tab = 'goals'; render(); }));
+      emptyState('Your calendar fills in here, one square per day, once you have a habit.', 'Set up a goal', () => { state.tab = 'goals'; render(); }));
   }
-  const stats = all
+  const monthParts = monthly ? monthView(shown, now) : null;
+  const wholeYear = all || !habit;
+  const stats = wholeYear
     ? keptStats(state.habits, doneSet, skipSet, jan1, now)
     : streakStats(habit, doneSet(habit.id), jan1, now, skipSet(habit.id));
-  const rows = all
+  const rows = wholeYear
     ? keptCells(state.habits, doneSet, skipSet, year, now)
     : yearCells(habit, doneSet(habit.id), year, now, skipSet(habit.id));
   const cells = [h('span', {})];
@@ -927,6 +1018,7 @@ function yearScreen() {
 
   return h('main', { class: 'screen' },
     head,
+    monthParts || [
     h('div', { class: 'chips' },
       h('button', { class: 'chip', type: 'button', 'aria-pressed': String(all), onclick: () => { state.yearHabit = 'all'; render(); } }, 'All habits'),
       state.habits.map((item) => h('button', {
@@ -949,6 +1041,7 @@ function yearScreen() {
       h('span', {}, h('i', { class: 'c ahead' }), 'Not planned or ahead'),
     ),
     all && h('p', { class: 'hint' }, 'A day is kept when at least 60% of that day\'s habits are done.'),
+    ],
     h('section', { class: 'card' },
       h('div', {},
         h('h2', { class: 'card-title' }, 'Weekly reviews'),
@@ -1190,7 +1283,7 @@ function authScreen() {
 const TABS = [
   ['today', 'Today', todayScreen],
   ['goals', 'Goals', goalsScreen],
-  ['year', 'Year', yearScreen],
+  ['year', 'Calendar', yearScreen],
   ['group', 'Group', groupScreen],
 ];
 
