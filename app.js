@@ -2,7 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
-  isScheduled, missedRun, weekProgress, streakStats, yearCells,
+  parseYmd, isPlanned, missedRun, weekProgress, streakStats, yearCells,
 } from './logic.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -22,8 +22,11 @@ const state = {
   loading: true,
   goals: [],
   habits: [],
-  checkins: new Map(), // habit id -> Set of 'YYYY-MM-DD'
-  note: '',
+  checkins: new Map(), // habit id -> Set of 'YYYY-MM-DD' that are done
+  skips: new Map(), // habit id -> Set of 'YYYY-MM-DD' that are skipped
+  notes: new Map(), // 'YYYY-MM-DD' -> text
+  viewDay: null, // the day shown on the Today screen; null means today
+  loadedFrom: null, // earliest day whose check-ins are loaded
   yearHabit: null,
   groups: [],
   members: [], // { group_id, user_id }
@@ -59,6 +62,10 @@ const ICONS = {
   year: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
   group: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  prev: '<path d="M15 18l-6-6 6-6"/>',
+  next: '<path d="M9 18l6-6-6-6"/>',
+  more: '<circle cx="5" cy="12" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="19" cy="12" r="1.25"/>',
+  skip: '<path d="M6 12h12"/>',
 };
 
 function icon(name, size = 20, stroke = 1.75) {
@@ -81,8 +88,17 @@ function today() {
   return startOfDay(new Date());
 }
 
-function doneSet(habitId, source = state.checkins) {
-  return source.get(habitId) || new Set();
+function doneSet(habitId) {
+  return state.checkins.get(habitId) || new Set();
+}
+
+function skipSet(habitId) {
+  return state.skips.get(habitId) || new Set();
+}
+
+// The day the Today screen is showing.
+function viewDay() {
+  return state.viewDay || today();
 }
 
 function friendly(error) {
@@ -115,9 +131,10 @@ async function fetchAll(build) {
   }
 }
 
-function groupCheckins(rows) {
+function groupCheckins(rows, status) {
   const map = new Map();
   for (const row of rows) {
+    if ((row.status || 'done') !== status) continue;
     if (!map.has(row.habit_id)) map.set(row.habit_id, new Set());
     map.get(row.habit_id).add(row.day);
   }
@@ -133,20 +150,22 @@ async function loadOwn() {
   const lookback = addDays(now, -21);
   const from = ymd(lookback < jan1 ? lookback : jan1);
 
-  const [profile, goals, habits, checkins, note] = await Promise.all([
+  const [profile, goals, habits, checkins, notes] = await Promise.all([
     sb.from('profiles').select('id, display_name, share_progress').eq('id', me).maybeSingle(),
     sb.from('goals').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
     sb.from('habits').select('*').eq('user_id', me).is('archived_at', null).order('created_at'),
-    fetchAll(() => sb.from('checkins').select('habit_id, day').eq('user_id', me).gte('day', from).order('day')),
-    sb.from('notes').select('body').eq('user_id', me).eq('day', ymd(now)).maybeSingle(),
+    fetchAll(() => sb.from('checkins').select('habit_id, day, status').eq('user_id', me).gte('day', from).order('day')),
+    sb.from('notes').select('day, body').eq('user_id', me).gte('day', from),
   ]);
-  for (const result of [profile, goals, habits, note]) if (result.error) throw result.error;
+  for (const result of [profile, goals, habits, notes]) if (result.error) throw result.error;
 
   state.profile = profile.data;
   state.goals = goals.data;
   state.habits = habits.data;
-  state.checkins = groupCheckins(checkins);
-  state.note = note.data ? note.data.body : '';
+  state.checkins = groupCheckins(checkins, 'done');
+  state.skips = groupCheckins(checkins, 'skipped');
+  state.notes = new Map(notes.data.map((row) => [row.day, row.body]));
+  state.loadedFrom = from;
   if (!state.habits.some((habit) => habit.id === state.yearHabit)) {
     state.yearHabit = state.habits[0] ? state.habits[0].id : null;
   }
@@ -194,32 +213,46 @@ async function joinPendingGroup() {
 
 // ---------- Actions ----------
 
-async function toggleCheckin(habit, day = ymd(today())) {
+// Sets one habit's state for one day: 'done', 'skipped' or null (nothing recorded).
+// The screen updates first; if saving fails, it is put back the way it was.
+async function setDayState(habit, day, next) {
   if (!state.checkins.has(habit.id)) state.checkins.set(habit.id, new Set());
-  const set = state.checkins.get(habit.id);
-  const wasDone = set.has(day);
-  if (wasDone) set.delete(day); else set.add(day);
+  if (!state.skips.has(habit.id)) state.skips.set(habit.id, new Set());
+  const done = state.checkins.get(habit.id);
+  const skipped = state.skips.get(habit.id);
+  const previous = done.has(day) ? 'done' : skipped.has(day) ? 'skipped' : null;
+  if (previous === next) return;
+  const apply = (value) => {
+    done.delete(day);
+    skipped.delete(day);
+    if (value === 'done') done.add(day);
+    if (value === 'skipped') skipped.add(day);
+  };
+  apply(next);
   render();
-  const { error } = wasDone
-    ? await sb.from('checkins').delete().eq('habit_id', habit.id).eq('day', day)
-    : await sb.from('checkins').insert({ habit_id: habit.id, day });
-  if (error && error.code !== '23505') {
-    if (wasDone) set.add(day); else set.delete(day);
+  const { error } = next
+    ? await sb.from('checkins').upsert({ habit_id: habit.id, user_id: state.user.id, day, status: next })
+    : await sb.from('checkins').delete().eq('habit_id', habit.id).eq('day', day);
+  if (error) {
+    apply(previous);
     render();
     toast(`We couldn't save that. ${friendly(error)}`);
   }
 }
 
-async function saveNote(body) {
+function toggleCheckin(habit, day) {
+  return setDayState(habit, day, doneSet(habit.id).has(day) ? null : 'done');
+}
+
+async function saveNote(day, body) {
   const text = body.trim().slice(0, 500);
-  if (text === state.note) return;
-  const day = ymd(today());
+  if (text === (state.notes.get(day) || '')) return;
   const { error } = text
     ? await sb.from('notes').upsert({ user_id: state.user.id, day, body: text, updated_at: new Date().toISOString() })
     : await sb.from('notes').delete().eq('user_id', state.user.id).eq('day', day);
   if (error) toast(`We couldn't save your note. ${friendly(error)}`);
   else {
-    state.note = text;
+    if (text) state.notes.set(day, text); else state.notes.delete(day);
     toast('Note saved.');
   }
 }
@@ -290,6 +323,31 @@ function field(label, input, hint) {
   return h('div', { class: 'field' }, h('label', { for: id }, label), input, hint && h('p', { class: 'hint' }, hint));
 }
 
+// A short list of actions for one habit on one day.
+function habitMenu(habit, day) {
+  const key = ymd(day);
+  const isSkipped = skipSet(habit.id).has(key);
+  const dayLabel = day.getTime() === today().getTime() ? 'today' : day.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  const close = () => dialog.close();
+  const dialog = h('dialog', {},
+    h('div', { class: 'stack-lg' },
+      h('h2', { class: 'card-title' }, habit.title),
+      h('div', { class: 'stack' },
+        h('button', {
+          class: 'btn secondary block', type: 'button',
+          onclick: () => { close(); setDayState(habit, key, isSkipped ? null : 'skipped'); },
+        }, isSkipped ? `Undo skip for ${dayLabel}` : `Skip ${dayLabel}`),
+        !isSkipped && h('p', { class: 'hint' }, 'A skipped day is not counted as missed and does not break your streak.'),
+        h('button', { class: 'btn secondary block', type: 'button', onclick: () => { close(); habitDialog(habit); } }, 'Edit habit'),
+      ),
+      h('div', { class: 'actions' }, h('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Close')),
+    ),
+  );
+  dialog.addEventListener('close', () => { dialog.remove(); render(); });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 function goalDialog(goal) {
   openDialog(goal ? 'Edit goal' : 'Add a goal', () => [
     field('Goal', h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: goal ? goal.title : '', placeholder: 'Run a half marathon' })),
@@ -329,6 +387,7 @@ function habitDialog(habit, goalId) {
     overLimit && h('p', { class: 'notice' }, `You already have ${state.habits.length} active habits. A short list is easier to keep up.`),
     field('Habit', h('input', { class: 'input', name: 'title', required: true, maxlength: 120, value: habit ? habit.title : '', placeholder: 'Run 20 minutes' }), 'Keep it small enough to do on a bad day.'),
     field('When will you do it?', h('input', { class: 'input', name: 'cue', maxlength: 120, value: habit && habit.cue ? habit.cue : '', placeholder: 'After morning coffee' })),
+    field('Start date', h('input', { class: 'input', name: 'start', type: 'date', required: true, max: ymd(today()), value: habit && habit.start_date ? habit.start_date : ymd(today()) }), 'Set an earlier date to fill in days you have already done.'),
     field('Goal', h('select', { class: 'input', name: 'goal' },
       h('option', { value: '' }, 'No goal'),
       state.goals.map((goal) => h('option', { value: goal.id, selected: goal.id === selectedGoal }, goal.title)),
@@ -345,11 +404,14 @@ function habitDialog(habit, goalId) {
   ], (data) => {
     const picked = data.getAll('days').map(Number);
     if (!picked.length) throw new Error('Pick at least one day.');
+    const start = data.get('start');
+    if (!start || start > ymd(today())) throw new Error('Pick a start date that is today or earlier.');
     const row = {
       title: data.get('title').trim(),
       cue: data.get('cue').trim() || null,
       goal_id: data.get('goal') || null,
       days: picked,
+      start_date: start,
     };
     return habit ? sb.from('habits').update(row).eq('id', habit.id) : sb.from('habits').insert(row);
   }, habit ? [{
@@ -376,78 +438,104 @@ function emptyState(text, buttonLabel, onClick) {
 
 function todayScreen() {
   const now = today();
-  const todays = state.habits.filter((habit) => isScheduled(habit, now));
-  const key = ymd(now);
-  const doneCount = todays.filter((habit) => doneSet(habit.id).has(key)).length;
-  const dateLabel = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const day = viewDay();
+  const isToday = day.getTime() === now.getTime();
+  const key = ymd(day);
+  const earliest = state.loadedFrom ? parseYmd(state.loadedFrom) : now;
+  const shown = state.habits.filter((habit) => isPlanned(habit, day));
+  const counted = shown.filter((habit) => !skipSet(habit.id).has(key));
+  const doneCount = counted.filter((habit) => doneSet(habit.id).has(key)).length;
+  const dateLabel = day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const go = (target) => { state.viewDay = target.getTime() === now.getTime() ? null : target; render(); };
 
-  const monday = mondayOf(now);
+  const monday = mondayOf(day);
   const week = WEEK_ORDER.map((dow, i) => {
-    const day = addDays(monday, i);
-    const dayKey = ymd(day);
-    const planned = state.habits.filter((habit) => isScheduled(habit, day) || doneSet(habit.id).has(dayKey));
+    const weekDay = addDays(monday, i);
+    const dayKey = ymd(weekDay);
+    const planned = state.habits.filter((habit) => doneSet(habit.id).has(dayKey) || (isPlanned(habit, weekDay) && !skipSet(habit.id).has(dayKey)));
     const done = planned.filter((habit) => doneSet(habit.id).has(dayKey)).length;
-    const isToday = day.getTime() === now.getTime();
-    const isPast = day < now;
+    const isNow = weekDay.getTime() === now.getTime();
+    const isPast = weekDay < now;
+    const isFuture = weekDay > now;
     let cls = 'c';
-    if (isToday) cls += ' now';
+    if (isNow) cls += ' now';
     else if (isPast && planned.length && done === planned.length) cls += ' full';
     else if (isPast && done > 0) cls += ' part';
-    return h('div', {},
-      h('span', { class: `d${isToday ? ' now' : ''}` }, DAY_LETTERS[dow]),
-      h('span', { class: cls, 'aria-label': `${DAY_NAMES[dow]}: ${isPast || isToday ? `${done} of ${planned.length} done` : 'not yet'}` }, isPast || isToday ? done : ''),
+    if (weekDay.getTime() === day.getTime()) cls += ' sel';
+    return h('button', {
+      class: 'weekday', type: 'button', disabled: isFuture || weekDay < earliest,
+      'aria-pressed': String(weekDay.getTime() === day.getTime()),
+      'aria-label': `${DAY_NAMES[dow]}: ${isFuture ? 'not yet' : `${done} of ${planned.length} done`}`,
+      onclick: () => go(weekDay),
+    },
+      h('span', { class: `d${isNow ? ' now' : ''}` }, DAY_LETTERS[dow]),
+      h('span', { class: cls }, isFuture ? '' : done),
     );
   });
 
   const noteInput = h('input', {
-    class: 'input', id: 'note', type: 'text', maxlength: 500, value: state.note,
+    class: 'input', id: 'note', type: 'text', maxlength: 500, value: state.notes.get(key) || '',
     placeholder: 'What helped, or what got in the way?',
-    onchange: (event) => saveNote(event.target.value),
+    onchange: (event) => saveNote(key, event.target.value),
   });
 
   return h('main', { class: 'screen' },
     h('div', { class: 'hero' },
-      h('div', { class: 'head' },
-        h('div', {},
-          h('p', { class: 'label' }, `${dateLabel} · Week ${isoWeek(now)}`),
-          h('h1', { class: 'title' }, 'Today'),
+      h('div', { class: 'row between' },
+        h('p', { class: 'label' }, `${dateLabel} · Week ${isoWeek(day)}`),
+        h('div', { class: 'daynav' },
+          h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Previous day', disabled: addDays(day, -1) < earliest, onclick: () => go(addDays(day, -1)) }, icon('prev', 22, 2)),
+          h('button', { class: 'navbtn', type: 'button', 'aria-label': 'Next day', disabled: isToday, onclick: () => go(addDays(day, 1)) }, icon('next', 22, 2)),
         ),
-        todays.length ? h('p', { class: 'count' }, h('b', {}, doneCount), h('span', { class: 'muted' }, `of ${todays.length} done`)) : null,
       ),
-      todays.length > 0 && todays.length <= 8 && h('div', { class: 'segments', role: 'img', 'aria-label': `${doneCount} of ${todays.length} habits done today` },
-        todays.map((_, i) => h('span', { class: i < doneCount ? 'on' : '' })),
+      h('div', { class: 'head' },
+        h('h1', { class: 'title' }, isToday ? 'Today' : DAY_NAMES[day.getDay()]),
+        counted.length ? h('p', { class: 'count' }, h('b', {}, doneCount), h('span', { class: 'muted' }, `of ${counted.length} done`)) : null,
       ),
+      counted.length > 0 && counted.length <= 8 && h('div', { class: 'segments', role: 'img', 'aria-label': `${doneCount} of ${counted.length} habits done` },
+        counted.map((_, i) => h('span', { class: i < doneCount ? 'on' : '' })),
+      ),
+      !isToday && h('button', { class: 'btn small backtoday', type: 'button', onclick: () => go(now) }, 'Back to today'),
     ),
     h('section', { class: 'stack' },
       h('h2', { class: 'label' }, 'Habits'),
       !state.habits.length && emptyState('No habits yet. Start with one goal and one small habit.', 'Set up a goal', () => { state.tab = 'goals'; render(); }),
-      state.habits.length > 0 && !todays.length && h('p', { class: 'muted' }, 'Nothing is scheduled for today.'),
-      todays.map((habit) => {
+      state.habits.length > 0 && !shown.length && h('p', { class: 'muted' }, isToday ? 'Nothing is scheduled for today.' : 'Nothing was scheduled for this day.'),
+      shown.map((habit) => {
         const done = doneSet(habit.id).has(key);
-        const missed = done ? 0 : missedRun(habit, doneSet(habit.id), now);
-        return h('button', { class: 'habit', type: 'button', 'aria-pressed': String(done), onclick: () => toggleCheckin(habit) },
-          h('span', { class: 'box' }, icon('check', 16, 2.5)),
-          h('span', { class: 'grow' },
-            h('span', { class: 'name' }, habit.title),
-            habit.cue && h('span', { class: 'cue' }, habit.cue),
+        const skipped = skipSet(habit.id).has(key);
+        const missed = isToday && !done && !skipped ? missedRun(habit, doneSet(habit.id), now, skipSet(habit.id)) : 0;
+        return h('div', { class: 'habit-row' },
+          h('button', {
+            class: `habit${skipped ? ' skipped' : ''}`, type: 'button', 'aria-pressed': String(done),
+            onclick: () => toggleCheckin(habit, key),
+          },
+            h('span', { class: 'box' }, icon(skipped ? 'skip' : 'check', 16, 2.5)),
+            h('span', { class: 'grow' },
+              h('span', { class: 'name' }, habit.title),
+              habit.cue && h('span', { class: 'cue' }, habit.cue),
+            ),
+            skipped && h('span', { class: 'badge neutral' }, 'Skipped'),
+            missed > 0 && h('span', { class: 'badge warning' }, `Missed ${missed} ${missed === 1 ? 'day' : 'days'}`),
           ),
-          missed > 0 && h('span', { class: 'badge warning' }, `Missed ${missed} ${missed === 1 ? 'day' : 'days'}`),
+          h('button', { class: 'more', type: 'button', 'aria-label': `More options for ${habit.title}`, onclick: () => habitMenu(habit, day) }, icon('more', 20, 2)),
         );
       }),
     ),
     state.habits.length > 0 && h('section', { class: 'stack' },
-      h('h2', { class: 'label' }, 'This week'),
+      h('h2', { class: 'label' }, isToday ? 'This week' : 'That week'),
       h('div', { class: 'week' }, week),
+      h('p', { class: 'hint' }, 'Tap a day to check off something you forgot.'),
     ),
     h('div', { class: 'field' },
-      h('label', { for: 'note' }, 'One line about today'),
+      h('label', { for: 'note' }, isToday ? 'One line about today' : 'One line about this day'),
       noteInput,
     ),
   );
 }
 
 function habitLine(habit) {
-  const progress = weekProgress(habit, doneSet(habit.id), today());
+  const progress = weekProgress(habit, doneSet(habit.id), today(), skipSet(habit.id));
   return h('button', { class: 'line', type: 'button', onclick: () => habitDialog(habit), 'aria-label': `Edit habit: ${habit.title}` },
     h('span', { class: 'name' }, habit.title),
     h('span', { class: 'meta' }, `${progress.done} of ${progress.planned} this week`),
@@ -516,8 +604,9 @@ function yearScreen() {
       emptyState('Your year fills in here, one square per day, once you have a habit.', 'Set up a goal', () => { state.tab = 'goals'; render(); }));
   }
   const done = doneSet(habit.id);
-  const stats = streakStats(habit, done, new Date(year, 0, 1), now);
-  const rows = yearCells(habit, done, year, now);
+  const skipped = skipSet(habit.id);
+  const stats = streakStats(habit, done, new Date(year, 0, 1), now, skipped);
+  const rows = yearCells(habit, done, year, now, skipped);
   const cells = [h('span', {})];
   MONTHS.forEach((letter, m) => cells.push(h('span', { class: `m${m === now.getMonth() ? ' now' : ''}` }, letter)));
   rows.forEach((row, i) => {
@@ -544,6 +633,7 @@ function yearScreen() {
     h('div', { class: 'legend' },
       h('span', {}, h('i', { class: 'c done' }), 'Done'),
       h('span', {}, h('i', { class: 'c missed' }), 'Missed'),
+      h('span', {}, h('i', { class: 'c skipped' }), 'Skipped'),
       h('span', {}, h('i', { class: 'c today' }), 'Today'),
       h('span', {}, h('i', { class: 'c ahead' }), 'Not planned or ahead'),
     ),
@@ -789,7 +879,7 @@ function setUser(user) {
   }
   if (next) loadEverything();
   else {
-    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), note: '', groups: [], members: [], progress: new Map(), tab: 'today', loading: true });
+    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), notes: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), tab: 'today', loading: true });
     render();
   }
 }
@@ -816,6 +906,7 @@ document.addEventListener('visibilitychange', () => {
   const nowDay = ymd(today());
   if (nowDay !== shownDay) {
     shownDay = nowDay;
+    state.viewDay = null;
     refresh();
   }
 });

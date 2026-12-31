@@ -119,8 +119,39 @@ a { color: var(--brand-700); }
 .hero .title { font-size: 34px; line-height: 40px; font-weight: 700; }
 .hero .segments span { background: var(--brand-300); }
 .hero .segments span.on { background: var(--surface-0); }
+.daynav { display: flex; gap: 4px; margin: -10px -10px -10px 0; }
+.navbtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--ink);
+}
+.navbtn:disabled { opacity: 0.35; cursor: default; }
+.backtoday { align-self: flex-start; background: var(--surface-0); color: var(--ink); }
+.hero :focus-visible { outline-color: var(--ink); }
 
 /* Today: habit rows */
+.habit-row { display: flex; align-items: stretch; gap: 6px; }
+.habit-row .habit { flex: 1; min-width: 0; width: auto; }
+.more {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-0);
+  color: var(--ink-muted);
+}
+.habit.skipped .box { background: var(--surface-200); border-color: var(--surface-200); }
+.habit.skipped .box svg { display: block; }
+.habit.skipped .name { color: var(--ink-muted); }
 .habit {
   display: flex;
   align-items: center;
@@ -163,10 +194,14 @@ a { color: var(--brand-700); }
   white-space: nowrap;
 }
 .badge.warning { background: var(--warning-100); color: var(--warning); }
+.badge.neutral { background: var(--surface-200); color: var(--ink-muted); }
 
 /* Today: week strip */
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; }
-.week div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.weekday { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 60px; padding: 0; border: 0; background: transparent; }
+.weekday:disabled { cursor: default; }
+.weekday:disabled .c { opacity: 0.5; }
+.week .c.sel { box-shadow: 0 0 0 2px var(--surface-100), 0 0 0 4px var(--ink); }
 .week .d { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
 .week .d.now { font-weight: 600; color: var(--ink); }
 .week .c {
@@ -291,6 +326,7 @@ a { color: var(--brand-700); }
 .year .c { height: 11px; border-radius: 3px; }
 .c.done { background: var(--brand-500); }
 .c.missed { background: var(--missed); }
+.c.skipped { background: var(--brand-100); }
 .c.today { background: var(--slate-100); box-shadow: inset 0 0 0 1px var(--ink); }
 .c.ahead, .c.off { background: var(--surface-0); box-shadow: inset 0 0 0 1px var(--surface-200); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; line-height: 18px; }

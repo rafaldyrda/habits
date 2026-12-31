@@ -48,35 +48,47 @@ export function isScheduled(habit, date) {
   return habit.days.includes(date.getDay());
 }
 
-// First local day the habit existed.
+// First day the habit counts from: its start date, or the day it was created.
 export function habitStart(habit) {
-  return startOfDay(new Date(habit.created_at));
+  return habit.start_date ? parseYmd(habit.start_date) : startOfDay(new Date(habit.created_at));
+}
+
+const NONE = new Set();
+
+// Is the habit planned on this day? (Scheduled, on or after its start date.)
+export function isPlanned(habit, date) {
+  return isScheduled(habit, date) && date >= habitStart(habit);
 }
 
 // How many scheduled days in a row, right before today, were missed.
 // 0 means the last scheduled day was done (or the habit is new).
-export function missedRun(habit, done, today, lookback = 14) {
+// Skipped days are passed over: they are neither a miss nor a done day.
+export function missedRun(habit, done, today, skipped = NONE, lookback = 14) {
   const start = habitStart(habit);
   let missed = 0;
   for (let i = 1; i <= lookback; i++) {
     const day = addDays(today, -i);
     if (day < start) break;
-    if (done.has(ymd(day))) break;
+    const key = ymd(day);
+    if (done.has(key)) break;
+    if (skipped.has(key)) continue;
     if (isScheduled(habit, day)) missed++;
   }
   return missed;
 }
 
 // Check-ins this week (Monday to Sunday) against the days planned this week.
-export function weekProgress(habit, done, today) {
+// Skipped days are not planned.
+export function weekProgress(habit, done, today, skipped = NONE) {
   const monday = mondayOf(today);
   let planned = 0;
   let count = 0;
   for (let i = 0; i < 7; i++) {
     const day = addDays(monday, i);
-    const isDone = done.has(ymd(day));
+    const key = ymd(day);
+    const isDone = done.has(key);
     if (isDone) count++;
-    if (isScheduled(habit, day) || isDone) planned++;
+    if (isDone || (isPlanned(habit, day) && !skipped.has(key))) planned++;
   }
   return { done: count, planned };
 }
@@ -84,7 +96,8 @@ export function weekProgress(habit, done, today) {
 // Completion rate, best streak and current streak from `from` (or the habit's
 // first day, whichever is later) up to today. Today only counts once it is done,
 // so an unchecked habit this morning does not break a streak.
-export function streakStats(habit, done, from, today) {
+// A skipped day neither counts nor breaks a streak.
+export function streakStats(habit, done, from, today, skipped = NONE) {
   const start = habitStart(habit);
   let day = from > start ? startOfDay(from) : start;
   let total = 0;
@@ -92,13 +105,16 @@ export function streakStats(habit, done, from, today) {
   let run = 0;
   let best = 0;
   while (day <= today) {
-    const isDone = done.has(ymd(day));
+    const key = ymd(day);
+    const isDone = done.has(key);
     const isToday = day.getTime() === today.getTime();
     if (isDone) {
       total++;
       hits++;
       run++;
       if (run > best) best = run;
+    } else if (skipped.has(key)) {
+      // passed over
     } else if (isScheduled(habit, day) && !isToday) {
       total++;
       run = 0;
@@ -109,8 +125,8 @@ export function streakStats(habit, done, from, today) {
 }
 
 // The "year in pixels" grid: 31 rows (days) by 12 columns (months).
-// Each cell is 'none' (no such date), 'done', 'missed', 'today', 'ahead' or 'off'.
-export function yearCells(habit, done, year, today) {
+// Each cell is 'none' (no such date), 'done', 'skipped', 'missed', 'today', 'ahead' or 'off'.
+export function yearCells(habit, done, year, today, skipped = NONE) {
   const start = habitStart(habit);
   const rows = [];
   for (let d = 1; d <= 31; d++) {
@@ -123,6 +139,7 @@ export function yearCells(habit, done, year, today) {
       }
       const key = ymd(day);
       if (done.has(key)) row.push('done');
+      else if (skipped.has(key)) row.push('skipped');
       else if (day.getTime() === today.getTime()) row.push('today');
       else if (day > today) row.push('ahead');
       else if (day < start || !isScheduled(habit, day)) row.push('off');
