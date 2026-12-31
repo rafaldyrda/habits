@@ -12,6 +12,8 @@ A small personal tracking app in the spirit of a bullet journal: set goals for t
 - **Weekly review**: a short look back at the week with three prompts, offered from Sunday to Tuesday and always available from the Year screen. The first review of a month also asks whether to keep, shrink or drop each habit.
 - **Group**: create a group or join one by invite link. Once you switch sharing on, members see three percentages for you: today, this week and this month. Each group also has a shared streak that grows on every day all its sharing members keep their day. They never see your habits, goals or notes.
 
+Forgotten passwords can be reset from the sign-in screen by email, and changed from the Group screen once signed in.
+
 ## How it is built
 
 - Plain HTML, CSS and JavaScript. There is no build step: the files in this folder are the app.

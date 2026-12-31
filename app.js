@@ -631,6 +631,20 @@ function habitDialog(habit, goalId) {
   }] : []);
 }
 
+// Sets a new password for the signed-in person. Used after a reset link and
+// from the account card. The password goes straight to Supabase.
+function passwordDialog() {
+  openDialog('Set a new password', () => [
+    field('New password', h('input', { class: 'input', name: 'password', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' }), 'At least 8 characters.'),
+    field('Type it again', h('input', { class: 'input', name: 'again', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' })),
+  ], async (data) => {
+    if (data.get('password') !== data.get('again')) throw new Error('The two passwords do not match.');
+    const { error } = await sb.auth.updateUser({ password: data.get('password') });
+    if (error) throw error;
+    toast('Your password has been changed.');
+  });
+}
+
 function nameDialog() {
   openDialog('Your nickname', () => [
     field('Nickname', h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: state.profile ? state.profile.display_name : '' }), 'This is what your group sees. It does not have to be your real name.'),
@@ -1243,12 +1257,59 @@ function groupScreen() {
         ),
         h('button', { class: 'btn ghost small', type: 'button', onclick: nameDialog }, 'Edit nickname'),
       ),
+      h('button', { class: 'btn ghost', type: 'button', onclick: passwordDialog }, 'Change password'),
       h('button', { class: 'btn secondary', type: 'button', onclick: () => sb.auth.signOut() }, 'Sign out'),
     ),
   );
 }
 
+// Asks for an email address and sends a link to set a new password.
+function forgotScreen() {
+  const submit = h('button', { class: 'btn primary block', type: 'submit' }, 'Send reset link');
+  const errorBox = h('p', { class: 'error', hidden: true });
+  const back = () => { state.authMode = 'signin'; render(); };
+  const form = h('form', {
+    class: 'stack-lg',
+    onsubmit: async (event) => {
+      event.preventDefault();
+      const email = new FormData(event.target).get('email').trim();
+      submit.disabled = true;
+      errorBox.hidden = true;
+      let error;
+      try {
+        ({ error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}${location.pathname}` }));
+      } catch (caught) {
+        error = caught;
+      }
+      if (error) {
+        errorBox.textContent = friendly(error);
+        errorBox.hidden = false;
+        submit.disabled = false;
+        return;
+      }
+      // The same message whether or not the address has an account, so nobody can probe for accounts.
+      state.authMessage = `If ${email} has an account, a link to set a new password is on its way. It can take a few minutes.`;
+      state.authMode = 'signin';
+      render();
+    },
+  },
+    field('Email', h('input', { class: 'input', name: 'email', type: 'email', required: true, autocomplete: 'email' }), 'We will email you a link to set a new password.'),
+    errorBox,
+    submit,
+    h('button', { class: 'btn ghost block', type: 'button', onclick: back }, 'Back to sign in'),
+  );
+  return h('main', { class: 'screen auth' },
+    h('img', { class: 'mark', src: 'icon.svg', alt: '' }),
+    h('div', {},
+      h('h1', { class: 'title' }, 'Reset your password'),
+      h('p', { class: 'muted' }, 'Type the email address you signed up with.'),
+    ),
+    form,
+  );
+}
+
 function authScreen() {
+  if (state.authMode === 'forgot') return forgotScreen();
   const creating = state.authMode === 'signup';
   const submit = h('button', { class: 'btn primary block', type: 'submit' }, creating ? 'Create account' : 'Sign in');
   const errorBox = h('p', { class: 'error', hidden: true });
@@ -1295,6 +1356,7 @@ function authScreen() {
     errorBox,
     state.authMessage && h('p', { class: 'notice' }, state.authMessage),
     submit,
+    !creating && h('button', { class: 'btn ghost block', type: 'button', onclick: () => { state.authMode = 'forgot'; state.authMessage = null; render(); } }, 'Forgot password?'),
   );
   const pick = (mode) => () => { state.authMode = mode; state.authMessage = null; render(); };
 
@@ -1367,11 +1429,19 @@ if (joinCode) {
   history.replaceState(null, '', location.pathname);
 }
 
-sb.auth.onAuthStateChange((_event, session) => {
+// A password-reset link brings the person back signed in, and the app then asks for the new password.
+let resetPending = /[#&?]type=recovery/.test(location.hash) || /[?&]type=recovery/.test(location.search);
+
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') resetPending = true;
   // Defer so no other Supabase call runs inside the auth callback.
   setTimeout(() => {
     state.booting = false;
     setUser(session ? session.user : null);
+    if (resetPending && session && !document.querySelector('dialog[open]')) {
+      resetPending = false;
+      passwordDialog();
+    }
   }, 0);
 });
 
