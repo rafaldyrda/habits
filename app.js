@@ -445,6 +445,10 @@ async function run(action, successMessage) {
 }
 
 async function refresh() {
+  if (!state.user) {
+    render();
+    return;
+  }
   try {
     await Promise.all([loadOwn(), loadGroup()]);
   } catch (error) {
@@ -457,9 +461,9 @@ async function refresh() {
 
 const shrinkQueue = []; // habit ids to open for editing, one after another
 
-function openDialog(titleText, buildFields, onSubmit, extraActions = []) {
+function openDialog(titleText, buildFields, onSubmit, extraActions = [], options = {}) {
   const errorBox = h('p', { class: 'error', hidden: true });
-  const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
+  const submit = h('button', { class: `btn ${options.danger ? 'danger-solid' : 'primary'}`, type: 'submit' }, options.submitLabel || 'Save');
   const form = h('form', { method: 'dialog' },
     h('h2', { class: 'card-title' }, titleText),
     buildFields(),
@@ -737,6 +741,41 @@ function passwordDialog() {
     if (error) throw error;
     toast('Your password has been changed.');
   });
+}
+
+// Changes the address used to sign in. Depending on the project's settings the
+// change is immediate, or it waits until a link sent to the new address is opened.
+function emailDialog() {
+  openDialog('Change your email', () => [
+    field('New email address', h('input', { class: 'input', name: 'email', type: 'email', required: true, autocomplete: 'email' }), `You currently sign in with ${state.user.email || 'no email'}.`),
+  ], async (data) => {
+    const email = data.get('email').trim();
+    if (email.toLowerCase() === (state.user.email || '').toLowerCase()) throw new Error('That is already your email address.');
+    const { data: result, error } = await sb.auth.updateUser({ email }, { emailRedirectTo: `${location.origin}${location.pathname}` });
+    if (error) throw error;
+    const changed = result && result.user && (result.user.email || '').toLowerCase() === email.toLowerCase();
+    if (changed) state.user = result.user;
+    toast(changed ? 'Your email address has been changed.' : `Check ${email} for a link to confirm the change. Until then you keep signing in with your current address.`);
+  }, [], { submitLabel: 'Change email' });
+}
+
+// Permanently deletes the signed-in person's account and everything in it.
+function deleteAccountDialog() {
+  const ownsShared = state.groups.some((group) => group.owner_id === state.user.id && state.members.some((m) => m.group_id === group.id && m.user_id !== state.user.id));
+  openDialog('Delete your account', () => [
+    h('p', {}, 'This permanently deletes your account and everything in it: your goals, habits, check-ins, notes, reviews and photo. It cannot be undone.'),
+    ownsShared && h('p', { class: 'notice' }, 'Groups you own that have other members are handed to the longest-standing member. Groups with only you in them are deleted.'),
+    field('Type DELETE to confirm', h('input', { class: 'input', name: 'confirm', required: true, autocomplete: 'off', autocapitalize: 'characters' })),
+  ], async (data) => {
+    if (data.get('confirm').trim().toUpperCase() !== 'DELETE') throw new Error('Type the word DELETE to confirm.');
+    const photo = state.profile ? state.profile.avatar_path : null;
+    if (photo) await sb.storage.from('avatars').remove([photo]);
+    const { error } = await sb.rpc('delete_my_account');
+    if (error) throw error;
+    try { await sb.auth.signOut({ scope: 'local' }); } catch { /* the account is already gone */ }
+    setUser(null);
+    toast('Your account has been deleted.');
+  }, [], { submitLabel: 'Delete my account', danger: true });
 }
 
 function nameDialog() {
@@ -1380,9 +1419,12 @@ function profileScreen() {
         h('button', { class: 'btn ghost small', type: 'button', onclick: nameDialog }, 'Edit'),
       ),
       h('hr', { class: 'divider' }),
-      h('div', {},
-        h('p', { class: 'label' }, 'Email'),
-        h('p', { style: 'overflow-wrap: anywhere' }, state.user.email || ''),
+      h('div', { class: 'row between' },
+        h('div', { class: 'grow' },
+          h('p', { class: 'label' }, 'Email'),
+          h('p', { style: 'overflow-wrap: anywhere' }, state.user.email || ''),
+        ),
+        h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Change email', onclick: emailDialog }, 'Change'),
       ),
       h('hr', { class: 'divider' }),
       h('div', { class: 'row between' },
@@ -1390,10 +1432,17 @@ function profileScreen() {
           h('p', { class: 'label' }, 'Password'),
           h('p', { class: 'small muted' }, 'Set a new password for signing in.'),
         ),
-        h('button', { class: 'btn ghost small', type: 'button', onclick: passwordDialog }, 'Change'),
+        h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Change password', onclick: passwordDialog }, 'Change'),
       ),
     ),
     h('button', { class: 'btn secondary block', type: 'button', onclick: () => sb.auth.signOut() }, 'Sign out'),
+    h('section', { class: 'card' },
+      h('div', {},
+        h('h2', { class: 'card-title' }, 'Delete account'),
+        h('p', { class: 'small muted' }, 'Permanently removes your account and all of your data.'),
+      ),
+      h('button', { class: 'btn danger', type: 'button', style: 'align-self: flex-start', onclick: deleteAccountDialog }, 'Delete my account'),
+    ),
   );
 }
 
@@ -1573,6 +1622,7 @@ sb.auth.onAuthStateChange((event, session) => {
   setTimeout(() => {
     state.booting = false;
     setUser(session ? session.user : null);
+    if (event === 'USER_UPDATED') render();
     if (resetPending && session && !document.querySelector('dialog[open]')) {
       resetPending = false;
       passwordDialog();
