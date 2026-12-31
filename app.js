@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312338';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312338';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312344';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312344';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202612312338';
+} from './logic.js?v=202612312344';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -624,6 +624,50 @@ function startChallengeDialog(group) {
   );
 }
 
+function deleteChallengeAction(challenge) {
+  const text = challenge.status === 'upcoming'
+    ? t('Delete "{0}" for everyone? It has not started yet, so the habit is taken off everyone\'s list.', challenge.name)
+    : t('Delete "{0}" for everyone? People who joined keep the habit as a private habit of their own. This cannot be undone.', challenge.name);
+  return () => confirm(text) && run(() => sb.rpc('delete_challenge', { p_challenge: challenge.id, p_today: ymd(today()) }), t('Challenge deleted.'));
+}
+
+// The person who started a challenge can change it. Dates are fixed once it is running.
+function editChallengeDialog(challenge) {
+  const now = today();
+  const upcoming = challenge.status === 'upcoming';
+  const weekdays = challenge.days.length === 5 && !challenge.days.includes(0) && !challenge.days.includes(6);
+  openDialog(
+    t('Edit challenge'),
+    () => h('div', { class: 'stack' },
+      field(t('Challenge name'), h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: challenge.name })),
+      field(t('The one habit everyone does'), h('input', { class: 'input', name: 'habit', required: true, maxlength: 120, value: challenge.habit_title })),
+      upcoming && field(t('How long'), h('select', { class: 'input', name: 'length' },
+        [7, 14, 21, 30, 66].map((days) => h('option', { value: String(days), selected: days === challenge.length_days }, `${days} ${tn(days, 'day')}`)))),
+      upcoming && field(t('Starts'), h('input', { class: 'input', type: 'date', name: 'start', required: true, min: ymd(now), max: ymd(addDays(now, 60)), value: challenge.start_day })),
+      upcoming && field(t('Which days'), h('select', { class: 'input', name: 'days' },
+        h('option', { value: 'all', selected: !weekdays }, t('Every day')),
+        h('option', { value: 'weekdays', selected: weekdays }, t('Monday to Friday')))),
+      h('p', { class: 'hint' }, upcoming
+        ? t('Everyone who joined gets the change on their own list.')
+        : t('The dates and days cannot change once a challenge has started. Everyone who joined sees the new name.')),
+    ),
+    async (data) => {
+      const result = await sb.rpc('update_challenge', {
+      p_challenge: challenge.id,
+      p_name: data.get('name'),
+      p_habit: data.get('habit'),
+      p_days: upcoming ? (data.get('days') === 'weekdays' ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6]) : challenge.days,
+      p_length: upcoming ? Number(data.get('length')) : challenge.length_days,
+      p_start: upcoming ? data.get('start') : challenge.start_day,
+      p_today: ymd(today()),
+      });
+      if (!result.error) toast(t('Challenge saved.'));
+      return result;
+    },
+    [{ label: t('Delete challenge'), danger: true, run: deleteChallengeAction(challenge) }],
+  );
+}
+
 // The cards for one group's challenges, in the order they start.
 function challengeBlocks(group) {
   const list = state.challenges.filter((item) => item.group_id === group.id);
@@ -644,6 +688,14 @@ function challengeCard(group, challenge) {
     else event.target.disabled = false;
   };
   const kicker = (text) => h('p', { class: 'label green challenge-kicker' }, icon('flag', 13, 2.4), h('span', {}, text));
+  // The person who started it can edit or delete it. The group owner can delete it.
+  const canEdit = challenge.created_by === me && !ended;
+  const canDelete = !canEdit && group.owner_id === me && !ended;
+  const manage = canEdit
+    ? h('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Edit {0}', challenge.name), onclick: () => editChallengeDialog(challenge) }, t('Edit'))
+    : canDelete
+      ? h('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Delete {0}', challenge.name), onclick: async () => { if (await deleteChallengeAction(challenge)()) refresh(); } }, t('Delete'))
+      : null;
 
   if (ended) {
     if (!mine || challenge.me.closed) return null;
@@ -659,10 +711,11 @@ function challengeCard(group, challenge) {
           h('span', { class: 'hint' }, upcoming ? t('Starts {0}', challengeDate(challenge.start_day)) : t('Day {0} of {1}', challenge.day_number, challenge.length_days)),
         ),
         challenge.joinable && h('button', { class: 'btn secondary small', type: 'button', 'aria-label': t('Join {0}', challenge.name), onclick: join }, t('Join')),
+        manage,
       );
     }
     return h('div', { class: 'challenge invite' },
-      kicker(t('New challenge')),
+      h('div', { class: 'row between' }, kicker(t('New challenge')), manage),
       h('h3', { class: 'card-title' }, challenge.name),
       h('p', { class: 'small muted' }, t('Started by {0}', nameOf(challenge.created_by)), ' · ', upcoming ? t('begins {0}', challengeDate(challenge.start_day)) : t('began {0}', challengeDate(challenge.start_day))),
       h('div', { class: 'challenge-habit' },
@@ -685,7 +738,7 @@ function challengeCard(group, challenge) {
   const doneToday = challenge.members.filter((member) => member.today_done).length;
   const ordered = [...challenge.members].sort((x, y) => (x.user_id === me ? -1 : y.user_id === me ? 1 : 0));
   return h('div', { class: 'challenge' },
-    kicker(upcoming ? t('Challenge · starts {0}', challengeDate(challenge.start_day)) : t('Challenge · day {0} of {1}', challenge.day_number, challenge.length_days)),
+    h('div', { class: 'row between' }, kicker(upcoming ? t('Challenge · starts {0}', challengeDate(challenge.start_day)) : t('Challenge · day {0} of {1}', challenge.day_number, challenge.length_days)), manage),
     h('h3', { class: 'card-title' }, challenge.name),
     h('p', { class: 'small muted' }, `${challenge.habit_title} · ${challengeDaysLabel(challenge)}`),
     !upcoming && h('div', { class: 'challenge-bar', role: 'img', 'aria-label': t('Day {0} of {1}', challenge.day_number, challenge.length_days) },

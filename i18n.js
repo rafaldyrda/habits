@@ -630,5 +630,19 @@ const PL = {
  "The squares show each person's last 7 challenge days.": "Kwadraty pokazują ostatnie 7 dni wyzwania każdej osoby.",
  "You are in": "Bierzesz udział",
  "You are in. The habit appears on Today when the challenge starts on {0}.": "Dołączasz. Nawyk pojawi się na liście Dziś, gdy wyzwanie wystartuje: {0}.",
- "If you join, the habit appears on your Today list from the start day. The others in the challenge see whether you ticked it each day. Your other habits stay private.": "Jeśli dołączysz, nawyk pojawi się na Twojej liście Dziś od dnia startu. Pozostali uczestnicy widzą, czy danego dnia go odhaczasz. Twoje inne nawyki pozostają prywatne."
+ "If you join, the habit appears on your Today list from the start day. The others in the challenge see whether you ticked it each day. Your other habits stay private.": "Jeśli dołączysz, nawyk pojawi się na Twojej liście Dziś od dnia startu. Pozostali uczestnicy widzą, czy danego dnia go odhaczasz. Twoje inne nawyki pozostają prywatne.",
+ "Delete \"{0}\" for everyone? It has not started yet, so the habit is taken off everyone's list.": "Usunąć „{0}” dla wszystkich? Wyzwanie jeszcze się nie zaczęło, więc nawyk zniknie z list wszystkich uczestników.",
+ "Delete \"{0}\" for everyone? People who joined keep the habit as a private habit of their own. This cannot be undone.": "Usunąć „{0}” dla wszystkich? Uczestnicy zachowają nawyk jako swój prywatny. Tego nie da się cofnąć.",
+ "Challenge deleted.": "Wyzwanie usunięte.",
+ "Edit challenge": "Edytuj wyzwanie",
+ "Delete challenge": "Usuń wyzwanie",
+ "Everyone who joined gets the change on their own list.": "Zmiana pojawi się na listach wszystkich uczestników.",
+ "The dates and days cannot change once a challenge has started. Everyone who joined sees the new name.": "Po starcie wyzwania nie można zmienić dat ani dni. Wszyscy uczestnicy zobaczą nową nazwę.",
+ "Edit {0}": "Edytuj: {0}",
+ "Delete {0}": "Usuń: {0}",
+ "Delete": "Usuń",
+ "Only the person who started this challenge can change it.": "Tylko osoba, która zaczęła to wyzwanie, może je zmienić.",
+ "This challenge has already finished.": "To wyzwanie już się zakończyło.",
+ "Only the person who started this challenge or the group owner can delete it.": "Tylko osoba, która zaczęła to wyzwanie, albo właściciel grupy może je usunąć.",
+ "Challenge saved.": "Wyzwanie zapisane."
 };
