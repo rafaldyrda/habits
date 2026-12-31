@@ -356,7 +356,11 @@ function goalDialog(goal) {
       h('div', { class: 'grow' }, field('Target number (optional)', h('input', { class: 'input', name: 'target', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: goal && goal.target_value != null ? goal.target_value : '', placeholder: '21' }))),
       h('div', { class: 'grow' }, field('Unit', h('input', { class: 'input', name: 'unit', maxlength: 20, value: goal && goal.unit ? goal.unit : '', placeholder: 'km' }))),
     ),
-    goal && field('Progress so far', h('input', { class: 'input', name: 'current', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: goal.current_value })),
+    h('p', { class: 'hint' }, goal
+      ? 'The target is the finish line for a goal you can count, such as 21 km or 24 books. Leave it empty if your goal has no number.'
+      : 'The target is the finish line for a goal you can count, such as 21 km or 24 books. Leave it empty if your goal has no number. To record progress later, tap "Update goal" on the goal\'s card.'),
+    goal && field('Progress so far', h('input', { class: 'input', name: 'current', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: goal.current_value }),
+      'Type your new total here whenever you make progress, then save. For example, change 8 to 10 after a 10 km run. Checking off habits does not change this number.'),
     h('p', { class: 'hint' }, 'Goals and their numbers are always private to you.'),
   ], (data) => {
     const target = parseFloat(data.get('target'));
