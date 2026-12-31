@@ -152,6 +152,8 @@ a { color: var(--brand-700); }
 .habit.skipped .box { background: var(--surface-200); border-color: var(--surface-200); }
 .habit.skipped .box svg { display: block; }
 .habit.skipped .name { color: var(--ink-muted); }
+.habit.met .name { color: var(--ink-muted); }
+.more:disabled { opacity: 0.4; cursor: default; }
 .habit {
   display: flex;
   align-items: center;

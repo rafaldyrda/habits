@@ -55,15 +55,51 @@ export function habitStart(habit) {
 
 const NONE = new Set();
 
-// Is the habit planned on this day? (Scheduled, on or after its start date.)
+// A weekly habit is done "so many times a week" on any days, not on fixed weekdays.
+export function isWeekly(habit) {
+  return habit.times_per_week != null;
+}
+
+// Is the habit offered on this day? Fixed-day habits: scheduled, on or after the
+// start date. Weekly habits: every day from the start date.
 export function isPlanned(habit, date) {
-  return isScheduled(habit, date) && date >= habitStart(habit);
+  if (date < habitStart(habit)) return false;
+  return isWeekly(habit) || isScheduled(habit, date);
+}
+
+// Does the habit count toward this day's total? Fixed-day habits count when planned
+// and not skipped. Weekly habits count only on the days they were actually done,
+// so a rest day never looks like a miss.
+export function countsOn(habit, date, done, skipped = NONE) {
+  const key = ymd(date);
+  if (done.has(key)) return true;
+  if (isWeekly(habit)) return false;
+  return isPlanned(habit, date) && !skipped.has(key);
+}
+
+// Days done in the Monday-to-Sunday week that contains `date`.
+export function weekCount(done, date) {
+  const monday = mondayOf(date);
+  let count = 0;
+  for (let i = 0; i < 7; i++) if (done.has(ymd(addDays(monday, i)))) count++;
+  return count;
+}
+
+// For a weekly habit: did last week fall short of its target?
+// Returns { done, target } when it did, otherwise null. A first, partial week is not judged.
+export function lastWeekShort(habit, done, today) {
+  if (!isWeekly(habit)) return null;
+  const lastMonday = addDays(mondayOf(today), -7);
+  if (habitStart(habit) > lastMonday) return null;
+  const count = weekCount(done, lastMonday);
+  return count < habit.times_per_week ? { done: count, target: habit.times_per_week } : null;
 }
 
 // How many scheduled days in a row, right before today, were missed.
 // 0 means the last scheduled day was done (or the habit is new).
 // Skipped days are passed over: they are neither a miss nor a done day.
 export function missedRun(habit, done, today, skipped = NONE, lookback = 14) {
+  if (isWeekly(habit)) return 0; // weekly habits have short weeks, not missed days
   const start = habitStart(habit);
   let missed = 0;
   for (let i = 1; i <= lookback; i++) {
@@ -80,6 +116,7 @@ export function missedRun(habit, done, today, skipped = NONE, lookback = 14) {
 // Check-ins this week (Monday to Sunday) against the days planned this week.
 // Skipped days are not planned.
 export function weekProgress(habit, done, today, skipped = NONE) {
+  if (isWeekly(habit)) return { done: weekCount(done, today), planned: habit.times_per_week };
   const monday = mondayOf(today);
   let planned = 0;
   let count = 0;
@@ -98,6 +135,7 @@ export function weekProgress(habit, done, today, skipped = NONE) {
 // so an unchecked habit this morning does not break a streak.
 // A skipped day neither counts nor breaks a streak.
 export function streakStats(habit, done, from, today, skipped = NONE) {
+  if (isWeekly(habit)) return weeklyStats(habit, done, from, today);
   const start = habitStart(habit);
   let day = from > start ? startOfDay(from) : start;
   let total = 0;
@@ -121,7 +159,35 @@ export function streakStats(habit, done, from, today, skipped = NONE) {
     }
     day = addDays(day, 1);
   }
-  return { total, done: hits, rate: total ? Math.round((hits / total) * 100) : null, best, current: run };
+  return { total, done: hits, rate: total ? Math.round((hits / total) * 100) : null, best, current: run, unit: 'day' };
+}
+
+// The same figures for a weekly habit, counted in sessions and in weeks.
+// Each full week counts its target; the current week and a partial first week
+// only count what was done, so they can raise the rate but never lower it.
+function weeklyStats(habit, done, from, today) {
+  const target = habit.times_per_week;
+  const start = habitStart(habit);
+  const thisMonday = mondayOf(today);
+  let monday = mondayOf(from > start ? from : start);
+  let total = 0;
+  let hits = 0;
+  let run = 0;
+  let best = 0;
+  while (monday <= thisMonday) {
+    const count = Math.min(weekCount(done, monday), target);
+    const open = monday.getTime() === thisMonday.getTime() || monday < start;
+    hits += count;
+    total += open ? count : target;
+    if (count >= target) {
+      run++;
+      if (run > best) best = run;
+    } else if (!open) {
+      run = 0;
+    }
+    monday = addDays(monday, 7);
+  }
+  return { total, done: hits, rate: total ? Math.round((hits / total) * 100) : null, best, current: run, unit: 'week' };
 }
 
 // The "year in pixels" grid: 31 rows (days) by 12 columns (months).
@@ -142,7 +208,7 @@ export function yearCells(habit, done, year, today, skipped = NONE) {
       else if (skipped.has(key)) row.push('skipped');
       else if (day.getTime() === today.getTime()) row.push('today');
       else if (day > today) row.push('ahead');
-      else if (day < start || !isScheduled(habit, day)) row.push('off');
+      else if (isWeekly(habit) || day < start || !isScheduled(habit, day)) row.push('off');
       else row.push('missed');
     }
     rows.push(row);
