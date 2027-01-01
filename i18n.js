@@ -659,5 +659,6 @@ const PL = {
  "Congratulations!": "Gratulacje!",
  "You did today's habit. See you tomorrow.": "Dzisiejszy nawyk zrobiony. Do jutra.",
  "You did all {0} of today's habits. That is a kept day.": "Wszystkie dzisiejsze nawyki zrobione ({0}). To zaliczony dzień.",
- "You did your first habit of the day.": "Pierwszy nawyk dnia zrobiony."
+ "You did your first habit of the day.": "Pierwszy nawyk dnia zrobiony.",
+ "Tap to continue": "Dotknij, aby kontynuować"
 };

@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701010101';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701010101';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701010113';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701010113';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202701010101';
+} from './logic.js?v=202701010113';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -89,6 +89,7 @@ const ICONS = {
   next: '<path d="M9 18l6-6-6-6"/>',
   more: '<circle cx="5" cy="12" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="19" cy="12" r="1.25"/>',
   share: '<path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z" fill="currentColor"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
   moreV: '<circle cx="12" cy="5" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="12" cy="19" r="1.25"/>',
   skip: '<path d="M6 12h12"/>',
@@ -565,12 +566,21 @@ function maybeCelebrate(day) {
 }
 
 let celebration = null;
+// A full-screen moment: the whole screen turns orange for the first habit and deep purple with
+// gold for a finished day, with fireworks across it. Tapping anywhere closes it.
 function celebrate(title, text, big) {
   if (celebration) celebration.remove();
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const canvas = h('canvas', { class: 'fireworks', 'aria-hidden': 'true' });
-  const card = h('div', { class: 'celebrate-card', role: 'status' }, h('p', { class: 'celebrate-title' }, title), h('p', { class: 'celebrate-text' }, text));
-  const layer = h('div', { class: 'celebrate', onclick: () => close() }, canvas, card);
+  const layer = h('div', { class: `celebrate${big ? ' big' : ''}`, role: 'status', onclick: () => close() },
+    canvas,
+    h('div', { class: 'celebrate-body' },
+      h('span', { class: 'celebrate-mark', 'aria-hidden': 'true' }, icon(big ? 'star' : 'check', 48, big ? 1.5 : 3)),
+      h('p', { class: 'celebrate-title' }, title),
+      h('p', { class: 'celebrate-text' }, text),
+    ),
+    h('p', { class: 'celebrate-hint' }, t('Tap to continue')),
+  );
   let frame = 0;
   let timer = 0;
   function close() {
@@ -581,7 +591,8 @@ function celebrate(title, text, big) {
   }
   celebration = layer;
   document.body.append(layer);
-  timer = setTimeout(close, big ? 4200 : 3200);
+  const lasts = big ? 6000 : 4200;
+  timer = setTimeout(close, lasts);
   const context = !still && canvas.getContext ? canvas.getContext('2d') : null;
   if (!context || typeof requestAnimationFrame !== 'function') return;
 
@@ -591,21 +602,34 @@ function celebrate(title, text, big) {
   canvas.width = width * ratio;
   canvas.height = height * ratio;
   context.scale(ratio, ratio);
-  const colours = ['#FF5A36', '#FFC233', '#1F1235', '#FF8A70', '#FFFFFF'];
+  // Colours that stand out on each background.
+  const colours = big ? ['#FFC233', '#FF5A36', '#FFFFFF', '#FF8A70', '#FFE08A'] : ['#FFFFFF', '#FFC233', '#1F1235', '#FFE08A', '#FFD3C7'];
+  const rockets = [];
   const sparks = [];
-  const bursts = big ? 7 : 3;
-  const burst = (delay) => {
-    const x = width * (0.18 + Math.random() * 0.64);
-    const y = height * (0.16 + Math.random() * 0.34);
-    const colour = colours[Math.floor(Math.random() * 4)];
-    const count = big ? 46 : 34;
+  const launches = big ? 16 : 8;
+  for (let i = 0; i < launches; i++) {
+    rockets.push({
+      x: width * (0.1 + Math.random() * 0.8),
+      top: height * (0.12 + Math.random() * 0.42),
+      born: i * (big ? 300 : 380) + Math.random() * 120,
+      rise: 520 + Math.random() * 200,
+      colour: colours[i % colours.length],
+      burst: false,
+    });
+  }
+  const explode = (rocket, at) => {
+    const count = big ? 70 : 54;
+    const reach = (big ? 5.4 : 4.6) * Math.min(1.25, Math.max(0.85, width / 390));
     for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.2;
-      const speed = 1.6 + Math.random() * 3.4;
-      sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, born: delay, life: 900 + Math.random() * 500, colour: Math.random() < 0.25 ? colours[4] : colour, size: 2 + Math.random() * 2 });
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.25;
+      const speed = reach * (0.35 + Math.random() * 0.65);
+      sparks.push({
+        x: rocket.x, y: rocket.top, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        born: at, life: 1100 + Math.random() * 700, size: 2.2 + Math.random() * 2.6,
+        colour: Math.random() < 0.3 ? colours[(colours.indexOf(rocket.colour) + 2) % colours.length] : rocket.colour,
+      });
     }
   };
-  for (let i = 0; i < bursts; i++) burst(i * (big ? 380 : 450));
   const started = performance.now();
   let last = started;
   const draw = (nowMs) => {
@@ -614,19 +638,35 @@ function celebrate(title, text, big) {
     last = nowMs;
     context.clearRect(0, 0, width, height);
     let alive = false;
+    for (const rocket of rockets) {
+      const age = elapsed - rocket.born;
+      if (age < 0) { alive = true; continue; }
+      if (rocket.burst) continue;
+      if (age >= rocket.rise) { rocket.burst = true; explode(rocket, elapsed); alive = true; continue; }
+      alive = true;
+      const progress = age / rocket.rise;
+      const y = height - (height - rocket.top) * (1 - (1 - progress) ** 2);
+      context.globalAlpha = 0.9;
+      context.fillStyle = rocket.colour;
+      context.beginPath();
+      context.arc(rocket.x, y, 3, 0, Math.PI * 2);
+      context.fill();
+      context.globalAlpha = 0.35;
+      context.fillRect(rocket.x - 1, y, 2, 22);
+    }
     for (const spark of sparks) {
       const age = elapsed - spark.born;
-      if (age < 0) { alive = true; continue; }
       if (age > spark.life) continue;
       alive = true;
-      spark.vx *= 0.985 ** step;
-      spark.vy = spark.vy * 0.985 ** step + 0.045 * step;
+      spark.vx *= 0.982 ** step;
+      spark.vy = spark.vy * 0.982 ** step + 0.05 * step;
       spark.x += spark.vx * step;
       spark.y += spark.vy * step;
-      context.globalAlpha = Math.max(0, 1 - age / spark.life);
+      const fade = 1 - age / spark.life;
+      context.globalAlpha = Math.max(0, fade);
       context.fillStyle = spark.colour;
       context.beginPath();
-      context.arc(spark.x, spark.y, spark.size, 0, Math.PI * 2);
+      context.arc(spark.x, spark.y, spark.size * (0.6 + 0.4 * fade), 0, Math.PI * 2);
       context.fill();
     }
     context.globalAlpha = 1;
