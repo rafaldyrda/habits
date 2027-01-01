@@ -654,5 +654,10 @@ const PL = {
  "Edit group challenge": "Edytuj wyzwanie grupy",
  "Delete group challenge": "Usuń wyzwanie grupy",
  "Group challenge started. Your group has been told.": "Wyzwanie grupy rozpoczęte. Grupa została powiadomiona.",
- "Join group challenge": "Dołącz do wyzwania grupy"
+ "Join group challenge": "Dołącz do wyzwania grupy",
+ "Great job!": "Świetna robota!",
+ "Congratulations!": "Gratulacje!",
+ "You did today's habit. See you tomorrow.": "Dzisiejszy nawyk zrobiony. Do jutra.",
+ "You did all {0} of today's habits. That is a kept day.": "Wszystkie dzisiejsze nawyki zrobione ({0}). To zaliczony dzień.",
+ "You did your first habit of the day.": "Pierwszy nawyk dnia zrobiony."
 };

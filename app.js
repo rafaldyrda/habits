@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202612312352';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202612312352';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701010101';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701010101';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202612312352';
+} from './logic.js?v=202701010101';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -536,6 +536,103 @@ async function offerPendingGroup() {
   } finally {
     offeringGroup = false;
   }
+}
+
+// ---------- Celebrations ----------
+
+// Fireworks for the first habit done today, and again when every habit for today is done.
+// Each is shown once a day, and only for today (not when filling in a past day).
+function maybeCelebrate(day) {
+  const now = today();
+  if (day !== ymd(now)) return;
+  const counted = state.habits.filter((habit) => isPlanned(habit, now) && !pausedOn(habit.id, day) && countsOn(habit, now, doneSet(habit.id), skipSet(habit.id)));
+  const doneCount = counted.filter((habit) => doneSet(habit.id).has(day)).length;
+  if (!doneCount) return;
+  let seen = {};
+  try { seen = JSON.parse(storageGet('celebrated') || '{}'); } catch { seen = {}; }
+  if (seen.day !== day) seen = { day };
+  const allDone = doneCount >= counted.length;
+  if (allDone && !seen.all) {
+    seen.all = true;
+    seen.first = true; // with a single habit, the "all done" message covers both
+    storageSet('celebrated', JSON.stringify(seen));
+    celebrate(t('Great job!'), counted.length === 1 ? t('You did today\'s habit. See you tomorrow.') : t('You did all {0} of today\'s habits. That is a kept day.', counted.length), true);
+  } else if (doneCount === 1 && !seen.first) {
+    seen.first = true;
+    storageSet('celebrated', JSON.stringify(seen));
+    celebrate(t('Congratulations!'), t('You did your first habit of the day.'), false);
+  }
+}
+
+let celebration = null;
+function celebrate(title, text, big) {
+  if (celebration) celebration.remove();
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canvas = h('canvas', { class: 'fireworks', 'aria-hidden': 'true' });
+  const card = h('div', { class: 'celebrate-card', role: 'status' }, h('p', { class: 'celebrate-title' }, title), h('p', { class: 'celebrate-text' }, text));
+  const layer = h('div', { class: 'celebrate', onclick: () => close() }, canvas, card);
+  let frame = 0;
+  let timer = 0;
+  function close() {
+    if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    layer.remove();
+    if (celebration === layer) celebration = null;
+  }
+  celebration = layer;
+  document.body.append(layer);
+  timer = setTimeout(close, big ? 4200 : 3200);
+  const context = !still && canvas.getContext ? canvas.getContext('2d') : null;
+  if (!context || typeof requestAnimationFrame !== 'function') return;
+
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  context.scale(ratio, ratio);
+  const colours = ['#FF5A36', '#FFC233', '#1F1235', '#FF8A70', '#FFFFFF'];
+  const sparks = [];
+  const bursts = big ? 7 : 3;
+  const burst = (delay) => {
+    const x = width * (0.18 + Math.random() * 0.64);
+    const y = height * (0.16 + Math.random() * 0.34);
+    const colour = colours[Math.floor(Math.random() * 4)];
+    const count = big ? 46 : 34;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.2;
+      const speed = 1.6 + Math.random() * 3.4;
+      sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, born: delay, life: 900 + Math.random() * 500, colour: Math.random() < 0.25 ? colours[4] : colour, size: 2 + Math.random() * 2 });
+    }
+  };
+  for (let i = 0; i < bursts; i++) burst(i * (big ? 380 : 450));
+  const started = performance.now();
+  let last = started;
+  const draw = (nowMs) => {
+    const elapsed = nowMs - started;
+    const step = Math.min((nowMs - last) / 16.7, 3);
+    last = nowMs;
+    context.clearRect(0, 0, width, height);
+    let alive = false;
+    for (const spark of sparks) {
+      const age = elapsed - spark.born;
+      if (age < 0) { alive = true; continue; }
+      if (age > spark.life) continue;
+      alive = true;
+      spark.vx *= 0.985 ** step;
+      spark.vy = spark.vy * 0.985 ** step + 0.045 * step;
+      spark.x += spark.vx * step;
+      spark.y += spark.vy * step;
+      context.globalAlpha = Math.max(0, 1 - age / spark.life);
+      context.fillStyle = spark.colour;
+      context.beginPath();
+      context.arc(spark.x, spark.y, spark.size, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.globalAlpha = 1;
+    if (alive && celebration === layer) frame = requestAnimationFrame(draw);
+  };
+  frame = requestAnimationFrame(draw);
 }
 
 // ---------- Group challenges ----------
@@ -1194,6 +1291,7 @@ async function setDayState(habit, day, next) {
   };
   apply(next, nextAmount);
   render();
+  if (next === 'done') maybeCelebrate(day);
   saving.add(lock);
   let error;
   try {
@@ -1237,6 +1335,7 @@ async function setAmount(habit, day, value) {
   if (amount > 0) amounts.set(day, amount);
   if (amount > 0 && reached) done.add(day);
   render();
+  if (reached && !before.done) maybeCelebrate(day);
   saving.add(lock);
   let error;
   try {
