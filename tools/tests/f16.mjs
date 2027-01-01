@@ -1,0 +1,15 @@
+import { setup, base } from './harness.mjs';
+const fx = base(); fx.profiles = [{ id: 'me', display_name: 'Raf', share_progress: false, avatar_path: null, invite_code: 'AB12CD34EF' }];
+const t = await setup(fx, { group_progress: [], group_streaks: [], my_referrals: [] });
+let shared, copied; Object.defineProperty(t.w.navigator, 'share', { value: async (o) => { shared = o; }, configurable: true });
+Object.defineProperty(t.w.navigator, 'clipboard', { value: { writeText: async (x) => { copied = x; } }, configurable: true });
+await t.tab(4);
+const card = [...t.app.querySelectorAll('section.card')].find((c) => c.textContent.includes('Invite people'));
+console.log('BUTTONS:', [...card.querySelectorAll('button')].map((b) => b.textContent).join(' | '));
+[...card.querySelectorAll('button')].find((b) => b.textContent === 'Copy invite').click(); await t.tick();
+console.log('COPIED:\n' + copied); console.log('toast:', t.doc.getElementById('toast').textContent);
+[...card.querySelectorAll('button')].find((b) => b.textContent === 'Share invite').click(); await t.tick();
+console.log('SHARE url:', shared.url, '| text ends:', JSON.stringify(shared.text.slice(-44)));
+[...card.querySelectorAll('button')].find((b) => b.textContent === 'Copy code').click(); await t.tick();
+console.log('code copied:', copied);
+console.log('ERRORS:', t.errors.length ? t.errors : 'none');

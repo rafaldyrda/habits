@@ -1,0 +1,23 @@
+import { setup, dayAgo, base } from './harness.mjs';
+const fx = base(); const iso = new Date().toISOString();
+const g = (id, title, category) => ({ id, user_id: 'me', title, category, target_value: null, current_value: 0, unit: null });
+fx.goals = [g('g1', 'Save more', 'Money'), g('g2', 'Run a half marathon', 'Health'), g('g3', 'Learn guitar', 'Music'), g('g4', 'Be patient', null), g('g5', 'Sleep 8 hours', 'Health')];
+fx.habits = [{ id: 'h1', user_id: 'me', goal_id: 'g2', title: 'Run', cue: null, kind: 'build', replacement: null, days: [0,1,2,3,4,5,6], start_date: dayAgo(3), created_at: iso, target_count: null, unit: null, times_per_week: null },
+             { id: 'h2', user_id: 'me', goal_id: null, title: 'Floss', cue: null, kind: 'build', replacement: null, days: [0,1,2,3,4,5,6], start_date: dayAgo(3), created_at: iso, target_count: null, unit: null, times_per_week: null }];
+const t = await setup(fx, { group_progress: [{ user_id: 'me', display_name: 'Raf', day_pct: 0, week_pct: 0, month_pct: 0 }] });
+await t.tab(1);
+console.log('ORDER:', [...t.app.querySelectorAll('.area-head, .card-title')].map((e) => (e.classList.contains('area-head') ? `[${e.textContent}]` : e.textContent)).join(' > '));
+[...t.app.querySelectorAll('button')].find((b) => b.textContent === 'Add a goal').click(); await t.tick();
+let dlg = t.doc.querySelector('dialog');
+console.log('OPTIONS:', [...dlg.querySelectorAll('[name=category] option')].map((o) => o.textContent).join(', '), '| new field hidden:', dlg.querySelector('[name=categoryNew]').hidden);
+const sel = dlg.querySelector('[name=category]'); sel.value = '__new'; sel.dispatchEvent(new t.w.Event('change', { bubbles: true }));
+console.log('after Add your own, field hidden:', dlg.querySelector('[name=categoryNew]').hidden);
+dlg.querySelector('[name=title]').value = 'Write a book';
+dlg.querySelector('form').dispatchEvent(new t.w.Event('submit', { cancelable: true, bubbles: true })); await t.tick(80);
+console.log('empty own area ->', t.text(dlg.querySelector('.error')));
+dlg.querySelector('[name=categoryNew]').value = 'Creative'; await t.submit(dlg);
+[...t.app.querySelectorAll('button')].find((b) => b.textContent === 'Edit goal').click(); await t.tick();
+dlg = t.doc.querySelector('dialog'); console.log('EDIT first goal:', dlg.querySelector('[name=title]').value, '| area selected:', dlg.querySelector('[name=category]').value);
+dlg.querySelector('[name=category]').value = ''; await t.submit(dlg);
+console.log('CALLS:', JSON.stringify(t.calls.filter((c) => c[0] !== 'rpc')));
+console.log('ERRORS:', t.errors.length ? t.errors : 'none');

@@ -1,0 +1,18 @@
+import { setup, base, dayAgo } from './harness.mjs';
+const fx = base();
+fx.profiles = [{ id: 'me', display_name: 'Raf', share_progress: true, avatar_path: null }, { id: 'u2', display_name: 'Maya', share_progress: true, avatar_path: null }, { id: 'u3', display_name: 'Rob', share_progress: true, avatar_path: null }];
+fx.groups = [{ id: 'g2', name: 'The 1% Club', owner_id: 'me', invite_code: 'gmine' }];
+fx.group_members = [{ group_id: 'g2', user_id: 'me' }, { group_id: 'g2', user_id: 'u2' }, { group_id: 'g2', user_id: 'u3' }];
+fx.cheers = [{ id: 'c1', group_id: 'g2', from_user: 'u2', to_user: 'me', day: dayAgo(0), created_at: new Date().toISOString() }, { id: 'c0', group_id: 'g2', from_user: 'me', to_user: 'u3', day: dayAgo(0), created_at: new Date().toISOString() }];
+const t = await setup(fx, { group_progress: [], group_streaks: [], my_referrals: [], my_invite_code: 'X', send_cheer: process.env.DUP ? null : 'c9c9c9c9-0000-0000-0000-000000000000' });
+globalThis.__sb.functions = { invoke: async (name, o) => { t.calls.push(['invoke', name, o.body]); return { data: { sent: 1 }, error: null }; } };
+console.log('opening toast:', t.doc.getElementById('toast').textContent, '| seen saved:', !!localStorage.getItem('cheersSeen'));
+await t.tab(3);
+const card = t.app.querySelector('section.card');
+console.log('cheered line:', t.text(card).match(/👏[^%]*today/)?.[0]);
+const bs = [...t.app.querySelectorAll('button')].filter((b) => /👏/.test(b.textContent));
+console.log('buttons:', bs.map((b) => `${b.textContent}${b.disabled ? ' (off)' : ''} [${b.getAttribute('aria-label')}]`).join(' ; '));
+bs.find((b) => !b.disabled).click(); await t.tick(120);
+console.log('toast:', t.doc.getElementById('toast').textContent, '| calls:', JSON.stringify(t.calls.filter((c) => c[1] === 'send_cheer' || c[0] === 'invoke')));
+console.log('after:', [...t.app.querySelectorAll('button')].filter((b) => /👏/.test(b.textContent)).map((b) => `${b.textContent}${b.disabled ? ' (off)' : ''}`).join(' ; '));
+console.log('ERRORS:', t.errors.length ? t.errors : 'none');

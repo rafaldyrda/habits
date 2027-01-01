@@ -1,0 +1,13 @@
+import { setup, base } from './harness.mjs';
+const fx = base();
+fx.groups = [{ id: 'g1', name: 'Joined Crew', owner_id: 'x', invite_code: 'gjoined' }, { id: 'g2', name: 'My Crew', owner_id: 'me', invite_code: 'gmine' }];
+fx.group_members = [{ group_id: 'g1', user_id: 'me' }, { group_id: 'g2', user_id: 'me' }];
+const t = await setup(fx, { group_progress: [], group_streaks: [], my_referrals: [] });
+await t.tab(3);
+const cards = [...t.app.querySelectorAll('section.card')].filter((c) => c.querySelector('h2') && /Crew/.test(c.querySelector('h2').textContent));
+console.log(cards.map((c) => c.querySelector('h2').textContent + ': ' + [...c.querySelectorAll('button')].map((b) => b.textContent).join(',')).join(' || '));
+cards[1].querySelector('button').click(); await t.tick();
+const dlg = t.doc.querySelector('dialog[open]'); console.log('value:', dlg.querySelector('input').value);
+dlg.querySelector('input').value = '  Streak Squad '; await t.submit(dlg);
+console.log(JSON.stringify(t.calls.find((c) => c[0] === 'update' && c[1] === 'groups')), '| toast:', t.doc.getElementById('toast').textContent, '| open:', !!t.doc.querySelector('dialog[open]'));
+console.log('ERRORS:', t.errors.length ? t.errors : 'none');

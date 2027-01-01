@@ -1,0 +1,226 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Inter;src:local("Inter")}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,sans-serif;color:#1F1235;background:#FF5A36}
+.scene{position:absolute;inset:0;display:none;overflow:hidden}
+.c{position:absolute;left:0;right:0;text-align:center}
+.big{font-weight:800;letter-spacing:-.03em;line-height:1.04}
+.card{background:#fff;border-radius:44px;box-shadow:0 30px 80px #1f123533}
+.row{display:flex;align-items:center;gap:30px;padding:34px 38px;background:#fff;border:3px solid #EADFD6;border-radius:34px}
+.box{flex:none;width:70px;height:70px;border-radius:18px;border:6px solid #9A8FA6;background:#fff;display:flex;align-items:center;justify-content:center}
+.box.on{background:#FF5A36;border-color:#FF5A36}
+.box svg{width:44px;height:44px;opacity:0}
+.box.on svg{opacity:1}
+.t1{font-size:50px;font-weight:700;line-height:1.15}
+.t2{font-size:34px;color:#5E5470;margin-top:4px}
+.tag{font-size:30px;font-weight:700;color:#C2300F;margin-top:6px}
+.kick{font-size:30px;font-weight:800;letter-spacing:.09em;color:#C2300F}
+.av{flex:none;width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:36px}
+.dots{display:flex;gap:10px;margin-top:14px}.dots i{width:34px;height:34px;border-radius:9px;background:#CDBFC6;display:block}.dots i.d{background:#FF5A36}
+canvas{position:absolute;inset:0}
+#gl{z-index:50;pointer-events:none}
+.pill{position:absolute;font-size:50px;font-weight:800;background:#1F1235;color:#fff;border-radius:99px;padding:22px 40px}
+</style></head><body>
+<!-- 1: the problem -->
+<div class="scene" id="s1" style="background:#1F1235;color:#fff">
+  <div class="c big" id="s1a" style="top:640px;font-size:128px;padding:0 70px">Big goals<br>usually die<br>in February.</div>
+  <div class="c big" id="s1b" style="top:1180px;font-size:120px;color:#FFC233">Not this year.</div>
+</div>
+<!-- 2a: pick a goal (3D character) -->
+<div class="scene" id="s2a" style="background:radial-gradient(120% 90% at 50% 30%,#ff7a5c 0%,#FF5A36 60%,#f04a26 100%)">
+  <div class="c big" id="ah" style="top:120px;font-size:112px;padding:0 70px">Pick one<br>big goal.</div>
+  <div class="pill" id="ap" style="left:0;right:0;margin:0 auto;width:max-content;white-space:nowrap;top:385px;font-size:54px">🎯 Read 20 books</div>
+</div>
+<!-- 2: small daily habits -->
+<div class="scene" id="s2" style="background:radial-gradient(120% 90% at 50% 30%,#ff7a5c 0%,#FF5A36 60%,#f04a26 100%)">
+  <div class="c big" id="s2h" style="top:170px;font-size:92px;padding:0 70px">Small daily habits<br>get you there.</div>
+  <div class="card" id="s2c" style="position:absolute;left:80px;right:80px;top:480px;padding:56px 50px;background:#FFF7F0">
+    <div class="kick">GOAL</div>
+    <div class="big" style="font-size:72px;margin-top:8px">Read 20 books</div>
+    <div style="height:22px;border-radius:99px;background:#FFD3C7;margin:26px 0 12px;overflow:hidden"><div id="s2bar" style="height:100%;width:30%;background:#FF5A36;border-radius:99px"></div></div>
+    <div class="t2" id="s2n">6 of 20 books</div>
+    <div class="kick" style="color:#5E5470;margin:44px 0 20px">TODAY</div>
+    <div style="display:flex;flex-direction:column;gap:22px">
+      <div class="row" id="r1"><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="#1F1235" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span><div class="t1">Read 10 pages</div><div class="t2">Before bed</div></span></div>
+      <div class="row" id="r2"><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="#1F1235" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span><div class="t1">Listen to an audiobook</div><div class="t2">On my walk</div></span></div>
+      <div class="row" id="r3"><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="#1F1235" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span><div class="t1">Jot down one idea</div><div class="t2">From today's reading</div></span></div>
+    </div>
+  </div>
+  <div class="c" id="s2f" style="top:1570px;font-size:56px;font-weight:700">Checked off in 30 seconds a day.</div>
+</div>
+<!-- 3: together -->
+<div class="scene" id="s3" style="background:#FFF7F0">
+  <div class="c big" id="s3h" style="top:150px;font-size:100px;padding:0 70px">Better with<br>friends.</div>
+  <div class="card" id="s3c" style="position:absolute;left:80px;right:80px;top:500px;padding:54px 50px">
+    <div class="kick">⚑ GROUP CHALLENGE</div>
+    <div class="big" style="font-size:70px;margin-top:8px">30 days of reading</div>
+    <div class="t2">Read 10 pages · every day</div>
+    <div style="height:20px;border-radius:99px;background:#FFD3C7;margin:26px 0 14px;overflow:hidden"><div style="height:100%;width:40%;background:#FF5A36;border-radius:99px"></div></div>
+    <div style="display:flex;justify-content:space-between;font-size:34px"><b>Day 12 of 30</b><span style="color:#5E5470">18 days to go</span></div>
+    <div id="m1" style="display:flex;align-items:center;gap:26px;border-top:3px solid #EADFD6;margin-top:30px;padding-top:30px"><span class="av" style="background:#FF5A36">Y</span><span style="flex:1"><div class="t1" style="font-size:44px">You</div><div class="dots"><i class="d"></i><i class="d"></i><i class="d"></i><i></i><i class="d"></i><i class="d"></i><i class="d"></i></div></span><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="#1F1235" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+    <div id="m2" style="display:flex;align-items:center;gap:26px;border-top:3px solid #EADFD6;margin-top:30px;padding-top:30px"><span class="av" style="background:#FFC233">M</span><span style="flex:1"><div class="t1" style="font-size:44px">Maya</div><div class="dots"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i></div></span><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="#1F1235" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+    <div id="m3" style="display:flex;align-items:center;gap:26px;border-top:3px solid #EADFD6;margin-top:30px;padding-top:30px"><span class="av" style="background:#1F1235;color:#fff">R</span><span style="flex:1"><div class="t1" style="font-size:44px">Rob</div><div class="dots"><i class="d"></i><i class="d"></i><i></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i></div></span><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="#1F1235" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+  </div>
+  <div id="cheer" style="position:absolute;left:190px;top:1400px;font-size:50px;font-weight:800;background:#1F1235;color:#fff;border-radius:99px;padding:22px 40px">👏 Maya cheered you on</div>
+  <div class="c" id="s3f" style="top:1570px;font-size:52px;font-weight:700;padding:0 80px">They see your ticks. Never the rest.</div>
+</div>
+<!-- 4: celebration -->
+<div class="scene" id="s4" style="background:radial-gradient(120% 90% at 50% 38%,#3b2466 0%,#1F1235 60%,#140a26 100%);color:#fff">
+  <canvas id="fw" width="1080" height="1920"></canvas>
+  <div id="s4m" style="position:absolute;left:420px;top:250px;width:240px;height:240px;border-radius:50%;background:#FFC233;display:none;align-items:center;justify-content:center;box-shadow:0 0 0 34px #ffc23326,0 0 180px #ffc23366"><svg width="136" height="136" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z" fill="#1F1235"/></svg></div>
+  <div class="c big" id="s4a" style="top:260px;font-size:150px;color:#FFC233">Great job!</div>
+  <div class="c" id="s4b" style="top:460px;font-size:58px;font-weight:600;padding:0 90px;line-height:1.3">Every finished day gets<br>a celebration.</div>
+</div>
+<!-- 5: the invite -->
+<div class="scene" id="s5" style="background:radial-gradient(120% 90% at 50% 30%,#ff7a5c 0%,#FF5A36 60%,#f04a26 100%)">
+  <div id="logo" style="position:absolute;left:400px;top:330px;width:280px;height:280px"><svg viewBox="0 0 512 512" width="280" height="280"><rect width="512" height="512" rx="112" fill="#1F1235"/><g transform="rotate(-90 256 256)" fill="none" stroke-width="46"><circle cx="256" cy="256" r="150" stroke="#FFFFFF" stroke-dasharray="58.54 20" stroke-dashoffset="-10"/></g><polygon points="256,178 277.7,232.1 335.9,236 291.2,273.4 305.4,330 256,299 206.6,330 220.8,273.4 176.1,236 234.3,232.1" fill="#FFC233"/></svg></div>
+  <div class="c" id="s5k" style="top:680px;font-size:44px;font-weight:800;letter-spacing:.1em">HABIT JOURNAL</div>
+  <div class="c big" id="s5a" style="top:790px;font-size:150px">You're<br>invited.</div>
+  <div class="c" id="s5b" style="top:1170px;font-size:62px;font-weight:600;line-height:1.28;padding:0 90px">Let's reach our goals<br>together in 2027.</div>
+  <div id="s5c" style="position:absolute;left:110px;right:110px;top:1380px;background:#1F1235;color:#fff;border-radius:40px;padding:44px 30px;text-align:center;font-size:54px;font-weight:800;line-height:1.25">Message me for<br>your invite link</div>
+  <div class="c" id="s5d" style="top:1660px;font-size:40px;font-weight:700;opacity:.8">Invite-only · free to join</div>
+</div>
+<canvas id="gl" width="1080" height="1920"></canvas>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from "three";import {GLTFLoader} from "./node_modules/three/examples/jsm/loaders/GLTFLoader.js";import {RoomEnvironment} from "./node_modules/three/examples/jsm/environments/RoomEnvironment.js";
+const $=(id)=>document.getElementById(id);
+const clamp=(x)=>Math.max(0,Math.min(1,x));
+const ease=(x)=>{x=clamp(x);return 1-Math.pow(1-x,3)};
+const back=(x)=>{x=clamp(x);const c=1.70158;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+function pop(el,t,at,dur=0.45,dy=70){const p=(t-at)/dur;el.style.opacity=clamp(p*1.6);el.style.transform=`translateY(${(1-ease(p))*dy}px) scale(${0.9+0.1*back(p)})`}
+function tick(row,t,at){const b=row.querySelector('.box');const on=t>=at;b.classList.toggle('on',on);const p=clamp((t-at)/0.3);b.style.transform=on?`scale(${1+0.35*Math.sin(Math.PI*p)})`:'';const t1=row.querySelector('.t1');if(t1&&row.classList.contains('row')){t1.style.textDecoration=on?'line-through':'none';t1.style.color=on?'#5E5470':''}}
+const S=[['s1',0,4],['s2a',4,8],['s2',8,12],['s3',12,16],['s4',16,18.5],['s5',18.5,22]];
+function rng(seed){let s=seed;return()=>{s=(s*1664525+1013904223)%4294967296;return s/4294967296}}
+function fireworks(t){const cv=$('fw'),g=cv.getContext('2d');g.clearRect(0,0,1080,1920);const cols=['#FFC233','#FF5A36','#FFFFFF','#FF8A70','#FFE08A'];const r=rng(7);
+ for(let k=0;k<9;k++){const born=k*0.24+r()*0.1,x=140+r()*800,top=240+r()*760,col=cols[k%5],rise=0.45;const a=t-born;if(a<0){for(let i=0;i<60;i++){r();r()}continue}
+  if(a<rise){const p=a/rise,y=1920-(1920-top)*(1-Math.pow(1-p,2));g.globalAlpha=.9;g.fillStyle=col;g.beginPath();g.arc(x,y,8,0,7);g.fill();for(let i=0;i<60;i++){r();r()}continue}
+  const e=a-rise;for(let i=0;i<60;i++){const ang=Math.PI*2*i/60+r()*0.3,sp=(170+r()*430);const life=1.5;if(e>life)continue;const d=1-Math.pow(1-e/life,2.2);const px=x+Math.cos(ang)*sp*d,py=top+Math.sin(ang)*sp*d+260*e*e;g.globalAlpha=Math.max(0,1-e/life);g.fillStyle=i%4==0?cols[(k+2)%5]:col;g.beginPath();g.arc(px,py,7+5*(1-e/life),0,7);g.fill()}}
+ g.globalAlpha=1}
+window.setT=(T)=>{
+ for(const [id,a,b] of S){const el=$(id);const on=T>=a&&T<b;el.style.display=on?'block':'none';if(!on)continue;const t=T-a,len=b-a;
+  // gentle fade at the very start of each scene
+  el.style.opacity=clamp(t/0.18);
+  if(id==='s1'){pop($('s1a'),t,0.15,0.5);pop($('s1b'),t,2.0,0.45)}
+  if(id==='s2'){pop($('s2h'),t,0.1);pop($('s2c'),t,0.45,0.5,120);tick($('r1'),t,1.5);tick($('r2'),t,2.2);tick($('r3'),t,2.9);const p=ease((t-3.0)/0.6);$('s2bar').style.width=(30+5*p)+'%';$('s2n').textContent=(t>3.3?'7':'6')+' of 20 books';pop($('s2f'),t,3.2)}
+  if(id==='s2a'){pop($('ah'),t,0.1);pop($('ap'),t,0.9,0.4,40)}
+  if(id==='s3'){pop($('s3h'),t,0.1);pop($('s3c'),t,0.4,0.5,120);tick($('m2'),t,1.0);tick($('m3'),t,1.5);tick($('m1'),t,2.2);pop($('cheer'),t,2.8,0.4,40);pop($('s3f'),t,3.1)}
+  if(id==='s4'){fireworks(t);pop($('s4a'),t,0.35,0.45);pop($('s4b'),t,0.8)}
+  if(id==='s5'){pop($('logo'),t,0.1,0.5,0);pop($('s5k'),t,0.4);pop($('s5a'),t,0.6,0.5);pop($('s5b'),t,1.2);pop($('s5c'),t,1.8,0.5,60);pop($('s5d'),t,2.3);const pulse=t>2.6?1+0.025*Math.sin((t-2.6)*5):null;if(pulse)$('s5c').style.transform=`scale(${pulse})`}
+ }
+ draw3d(T)};
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const renderer=new THREE.WebGLRenderer({canvas:$('gl'),alpha:true,antialias:true,preserveDrawingBuffer:true});
+renderer.setSize(1080,1920,false);renderer.setClearColor(0,0);
+renderer.shadowMap.enabled=true;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+const ENV=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),0.04).texture;
+const M=(c,r=0.6)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:0});
+const SKIN=M('#8B4A2F',0.55),HOOD=M('#FFC233',0.5),PANTS=M('#1F1235',0.8),HAIR=M('#2B1A47',0.55),WHITE=M('#FFFFFF',0.6),DARK=M('#1F1235',0.4),CHEEK=M('#F08A72',0.9);
+function mesh(g,m,p){const o=new THREE.Mesh(g,m);o.castShadow=true;o.receiveShadow=true;if(p)p.add(o);return o}
+function lights(scene,px){const k=px?1:1;scene.environment=ENV;scene.environmentIntensity=px?0.9:0.75;scene.add(new THREE.HemisphereLight('#fff4ea','#b8573a',px?0.5:0.35));const d=new THREE.DirectionalLight('#ffffff',px?1.6:2.2);d.position.copy(px?V(-600,900,1400):V(-1.6,3.2,3.4));d.castShadow=!px;if(!px){d.shadow.mapSize.set(2048,2048);const c=d.shadow.camera;c.left=-1.5;c.right=1.5;c.top=2.6;c.bottom=-0.6;c.near=0.5;c.far=9;d.shadow.bias=-0.0015;d.shadow.normalBias=0.02;d.shadow.radius=4}scene.add(d);const f=new THREE.DirectionalLight('#ffd9c9',0.7);f.position.copy(px?V(800,-200,600):V(2.5,1,2));scene.add(f)}
+// a limb between two points
+const UP=V(0,1,0);
+function limb(parent,r,m){const g=new THREE.Group();parent.add(g);const c=mesh(new THREE.CylinderGeometry(r,r,1,24),m,g),a=mesh(new THREE.SphereGeometry(r,24,16),m,g),b=mesh(new THREE.SphereGeometry(r,24,16),m,g);
+ g.set=(A,B)=>{const d=B.clone().sub(A),l=d.length();c.position.copy(A).addScaledVector(d,0.5);c.scale.set(1,l,1);c.quaternion.setFromUnitVectors(UP,d.normalize());a.position.copy(A);b.position.copy(B)};return g}
+function elbow(S,T,l1,l2,pole){const d=T.clone().sub(S);let L=Math.min(d.length(),l1+l2-0.001);const dir=d.clone().normalize();const a=(l1*l1-l2*l2+L*L)/(2*L),h=Math.sqrt(Math.max(0,l1*l1-a*a));const p=pole.clone().addScaledVector(dir,-pole.dot(dir)).normalize();return S.clone().addScaledVector(dir,a).addScaledVector(p,h)}
+// ---------- the character: "Michelle", a Mixamo game character ----------
+const cs=new THREE.Scene();lights(cs,false);
+const cam=new THREE.PerspectiveCamera(28,1080/1920,0.1,50);
+const ch=new THREE.Group();cs.add(ch);
+const gltf=await new GLTFLoader().loadAsync('./model/Michelle.glb');
+const model=gltf.scene;ch.add(model);const bones=[];
+model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;o.material.envMapIntensity=1}if(o.isBone){o.userData.q=o.quaternion.clone();o.userData.p=o.position.clone();bones.push(o)}});
+const B=(n)=>model.getObjectByName('mixamorig'+n);
+const mixer=new THREE.AnimationMixer(model);const samba=mixer.clipAction(gltf.animations.find(a=>a.name==='SambaDance'));
+const wp=(o)=>o.getWorldPosition(new THREE.Vector3()),wq=(o)=>o.getWorldQuaternion(new THREE.Quaternion());
+function spin(bone,q){const nw=q.multiply(wq(bone));bone.quaternion.copy(wq(bone.parent).invert().multiply(nw));bone.updateMatrixWorld(true)}
+function aim(bone,child,dir){const cur=wp(child).sub(wp(bone)).normalize();spin(bone,new THREE.Quaternion().setFromUnitVectors(cur,dir.clone().normalize()))}
+function twist(bone,axis,cur,want){const ax=axis.clone().normalize();const a=cur.clone().addScaledVector(ax,-cur.dot(ax)).normalize(),b=want.clone().addScaledVector(ax,-want.dot(ax)).normalize();let ang=Math.acos(Math.max(-1,Math.min(1,a.dot(b))));if(a.clone().cross(b).dot(ax)<0)ang=-ang;spin(bone,new THREE.Quaternion().setFromAxisAngle(ax,ang))}
+function palm(side){const h=wp(B(side+'Hand'));const n=wp(B(side+'HandIndex1')).sub(h).cross(wp(B(side+'HandPinky1')).sub(h)).normalize();return side==='Left'?n.negate():n}
+function solveArm(side,T,pole){const up=B(side+'Arm'),fo=B(side+'ForeArm'),ha=B(side+'Hand');const S=wp(up);const l1=wp(fo).distanceTo(S),l2=wp(ha).distanceTo(wp(fo));const E=elbow(S,T,l1,l2,pole);aim(up,fo,E.clone().sub(S));aim(fo,ha,T.clone().sub(wp(fo)))}
+function curl(side,fingers,amt){const s=side==='Right'?1:-1;for(const f of fingers)for(const i of[1,2,3]){const b=B(side+'Hand'+f+i);b.rotation.z+=s*amt*(i===1?0.9:1.1)}}
+// the phone, with a small drawn screen
+const phone=new THREE.Group();ch.add(phone);
+const body=mesh(new THREE.BoxGeometry(0.23,0.46,0.022),new THREE.MeshStandardMaterial({color:'#14101f',roughness:0.25,metalness:0.6}),phone);
+const sc=document.createElement('canvas');sc.width=400;sc.height=820;const sg=sc.getContext('2d');const stex=new THREE.CanvasTexture(sc);stex.colorSpace=THREE.SRGBColorSpace;stex.anisotropy=8;
+const screen=new THREE.Mesh(new THREE.PlaneGeometry(0.21,0.44),new THREE.MeshBasicMaterial({map:stex,toneMapped:false}));screen.position.z=0.0118;phone.add(screen);
+function rr(g,x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r)}
+function drawScreen(n,press){const g=sg;g.fillStyle='#FFF7F0';rr(g,0,0,400,820,0);g.fill();
+ g.textAlign='left';g.fillStyle='#C2300F';g.font='800 26px Inter';g.fillText('GOAL',36,84);g.fillStyle='#1F1235';g.font='800 46px Inter';g.fillText('Read 20 books',36,138);
+ g.fillStyle='#FFD3C7';rr(g,36,166,328,16,8);g.fill();g.fillStyle='#FF5A36';rr(g,36,166,98,16,8);g.fill();
+ g.fillStyle='#5E5470';g.font='800 22px Inter';g.fillText('HABITS',36,236);
+ const names=['Read 10 pages','Audiobook on my walk','Jot down one idea'];
+ for(let i=0;i<3;i++){const a=clamp(n-i);if(a<=0)continue;const y=262+i*98+(1-a)*30;g.globalAlpha=a;g.fillStyle='#fff';rr(g,30,y,340,82,20);g.fill();g.strokeStyle='#EADFD6';g.lineWidth=3;g.stroke();g.strokeStyle='#9A8FA6';g.lineWidth=5;rr(g,50,y+23,36,36,9);g.stroke();g.fillStyle='#1F1235';g.font='700 23px Inter';g.fillText(names[i],104,y+50);g.globalAlpha=1}
+ g.fillStyle=press?'#d9431f':'#FF5A36';rr(g,30,664,340,96,28);g.fill();g.fillStyle='#1F1235';g.font='800 34px Inter';g.textAlign='center';g.fillText('+ Add a habit',200,724);stex.needsUpdate=true}
+const blob=new THREE.Mesh(new THREE.CircleGeometry(0.42,40),new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:0.3}));blob.rotation.x=-Math.PI/2;blob.position.y=0.003;cs.add(blob);
+const smooth=(x)=>{x=clamp(x);return x*x*(3-2*x)};
+const P=window.P={phone:[0.07,1.15,0.27,-0.32,-0.1,0.04,0.7],camA:[0.22,1.56,2.7,0.02,1.5,0],head:0.3,dance:1.0,camD:[0,1.5,5.7,0,1.36,0]};
+function character(id,t){
+ if(id==='s2a'){
+  samba.stop();model.position.x=0;for(const b of bones){b.quaternion.copy(b.userData.q);b.position.copy(b.userData.p)}
+  const inn=ease(t/0.6);ch.position.set(0,-1.3*(1-inn),0);ch.rotation.y=-0.1;blob.visible=false;phone.visible=true;
+  cam.position.set(P.camA[0],P.camA[1],P.camA[2]);cam.lookAt(P.camA[3],P.camA[4],P.camA[5]);
+  const done=smooth((t-3.2)/0.45),br=Math.sin(t*2.2);
+  B('Spine1').rotation.x+=0.03+0.012*br;B('Spine2').rotation.y+=0.03*Math.sin(t*1.1);
+  B('Neck').rotation.x+=P.head*0.45*(1-done);B('Head').rotation.x+=P.head*(1-done)-0.05*done;B('Head').rotation.y+=0.1*(1-done);B('Head').rotation.z+=0.09*done;
+  B('LeftUpLeg').rotation.z+=0.04;B('RightUpLeg').rotation.z-=0.04;
+  phone.scale.setScalar(P.phone[6]);phone.position.set(P.phone[0],P.phone[1]+0.004*br,P.phone[2]);phone.rotation.set(P.phone[3],P.phone[4],P.phone[5]);
+  ch.updateMatrixWorld(true);
+  const taps=[1.45,2.15,2.85];let press=0,n=0;for(const k of taps){const a=t-k;if(a>-0.16&&a<0.2)press=Math.max(press,a<0?smooth((a+0.16)/0.16):1-smooth(a/0.2));n+=ease((t-k)/0.3)}
+  drawScreen(n,press>0.8);
+  const W=(x,y,z)=>phone.localToWorld(V(x,y,z));const nrm=W(0,0,1).sub(W(0,0,0)).normalize(),upv=W(0,1,0).sub(W(0,0,0)).normalize(),rightv=W(1,0,0).sub(W(0,0,0)).normalize();
+  // right hand: the index finger taps the button
+  const tip=W(-0.02,-0.155,0.085-0.075*press);const fdir=rightv.clone().multiplyScalar(0.75).addScaledVector(upv,0.45).addScaledVector(nrm,-0.55).normalize();
+  const wave=wp(B('RightArm')).add(V(-0.16+0.05*Math.sin(t*13),0.2,0.3));
+  const hlen=wp(B('RightHandIndex4')).distanceTo(wp(B('RightHand')));
+  const wr=tip.clone().addScaledVector(fdir,-hlen).lerp(wave,done);
+  solveArm('Right',wr,V(-0.7,-1,-0.35));
+  const fd=fdir.clone().lerp(V(0.15,1,0.1),done).normalize();aim(B('RightHand'),B('RightHandIndex4'),fd);
+  twist(B('RightHand'),fd,palm('Right'),nrm.clone().negate().lerp(V(0,0,1),done));
+  curl('Right',['Middle','Ring','Pinky'],1.25*(1-done));B('RightHandThumb1').rotation.y-=0.3*(1-done);
+  // left hand holds the phone from behind
+  const lw=W(0.075,-0.27,-0.05);solveArm('Left',lw,V(0.7,-1,-0.4));
+  aim(B('LeftHand'),B('LeftHandMiddle1'),upv.clone().addScaledVector(rightv,-0.35).addScaledVector(nrm,-0.15));
+  twist(B('LeftHand'),wp(B('LeftHandMiddle1')).sub(wp(B('LeftHand'))),palm('Left'),nrm);
+  curl('Left',['Index','Middle','Ring','Pinky'],0.25);
+  return true}
+ if(id==='s4'){
+  phone.visible=false;blob.visible=true;ch.position.set(0,0,0);ch.rotation.y=0;
+  samba.reset();samba.play();mixer.setTime(P.dance+t*1.1);
+  model.position.x=0;model.updateMatrixWorld(true);let h=wp(B('Hips'));model.position.x=-h.x*0.85;model.updateMatrixWorld(true);h=wp(B('Hips'));blob.position.set(h.x,0.003,h.z);
+  cam.position.set(P.camD[0],P.camD[1],P.camD[2]);cam.lookAt(P.camD[3],P.camD[4],P.camD[5]);
+  return true}
+ return false}
+// ---------- a hand that taps the page (units are pixels) ----------
+const hs=new THREE.Scene();lights(hs,true);
+const hcam=new THREE.OrthographicCamera(0,1080,0,-1920,-3000,3000);
+function buildHand(shadow){const g=new THREE.Group();const sk=shadow?new THREE.MeshBasicMaterial({color:'#1F1235',transparent:true,opacity:0.16}):SKIN,sl=shadow?sk:HOOD;
+ const add=(geo,m,x,y,z,sx=1,sy=1,sz=1,rz=0)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.z=rz;g.add(o);return o};
+ const cap=(r,l)=>new THREE.CapsuleGeometry(r,l,10,24),sp=new THREE.SphereGeometry(1,32,24);
+ add(cap(40,210),sk,0,-145,30);                       // index finger, tip at the origin
+ add(sp,sk,95,-420,0,150,165,80);                     // palm
+ add(cap(40,70),sk,88,-285,45);add(cap(39,62),sk,170,-300,45);add(cap(36,50),sk,245,-330,40); // curled fingers
+ add(cap(40,120),sk,-62,-400,25,1,1,1,0.55);          // thumb
+ add(cap(92,700),sk,128,-960,-20,1,1,0.85,-0.06);    // forearm
+ add(new THREE.TorusGeometry(96,17,16,40),sl,116,-640,-20,1,1,0.85).rotation.x=Math.PI/2.3;
+ return g}
+const handShadow=buildHand(true),hand=buildHand(false);hs.add(handShadow);hs.add(hand);handShadow.position.z=-400;
+let spots=null;
+function boxCentre(row){const r=row.querySelector('.box').getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]}
+function tapper(id,t){
+ let taps,side;if(id==='s2'){taps=[['r1',1.5],['r2',2.2],['r3',2.9]];side=-1}else if(id==='s3'){taps=[['m1',2.2]];side=1}else return false;
+ const off=[side>0?1500:-420,2500];const pts=[{t:taps[0][1]-0.75,p:off}];
+ for(const[row,at]of taps){const c=boxCentre($(row));pts.push({t:at-0.1,p:c},{t:at+0.14,p:c})}
+ pts.push({t:taps[taps.length-1][1]+0.8,p:off});
+ let x=off[0],y=off[1];for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(t>=a.t&&t<=b.t){const p=smooth((t-a.t)/(b.t-a.t||1));x=a.p[0]+(b.p[0]-a.p[0])*p;y=a.p[1]+(b.p[1]-a.p[1])*p}}
+ if(t>pts[pts.length-1].t||t<pts[0].t)return false;
+ let press=0;for(const[,at]of taps){const a=t-at;if(a>-0.1&&a<0.16)press=Math.max(press,a<0?smooth((a+0.1)/0.1):1-smooth(a/0.16))}
+ const lift=1-press;const sc=1.0+0.07*lift;
+ const k=0.8*sc,rz=side>0?0.42:-0.5;hand.position.set(x,-(y+12*lift),0);hand.rotation.set(0.25*lift,0,rz);hand.scale.set(k*side,k,k);
+ handShadow.position.set(x+24+40*lift,-(y+34+50*lift),-400);handShadow.rotation.z=rz;handShadow.scale.set(k*side,k,k);
+ return true}
+function draw3d(T){let id=null,t=0;for(const[k,a,b]of S)if(T>=a&&T<b){id=k;t=T-a}
+ renderer.clear();
+ if(id&&character(id,t))renderer.render(cs,cam);else if(id&&tapper(id,t))renderer.render(hs,hcam)}
+setT(0);window.ready=true;
+</script></body></html>

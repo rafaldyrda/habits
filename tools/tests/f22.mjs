@@ -1,0 +1,16 @@
+import { setup, base } from './harness.mjs';
+const fx = base();
+fx.habits = [{ id: 'h1', user_id: 'me', title: 'Read', kind: 'build', days: [0,1,2,3,4,5,6], start_date: '2026-12-01', created_at: '2026-12-01T08:00:00Z', goal_id: null }];
+fx.checkins = []; for (let d = 12; d <= 31; d++) fx.checkins.push({ habit_id: 'h1', user_id: 'me', day: `2026-12-${d}`, status: 'done', amount: null });
+fx.goals = [{ id: 'g', user_id: 'me', title: 'G', category: null, target_value: null, current_value: 0, unit: null }];
+const t = await setup(fx, { group_progress: [], group_streaks: [], my_referrals: [] });
+await t.tab(1); console.log('GOALS H1:', t.app.querySelector('h1').textContent);
+await t.tab(2);
+const btn = (name) => [...t.app.querySelectorAll('button')].find((b) => b.textContent === name || b.getAttribute('aria-label') === name);
+console.log('MONTH:', t.app.querySelector('h1').textContent, '| prev month disabled:', btn('Previous month').disabled);
+btn('Previous month').click(); await t.tick(); console.log('-> ', t.app.querySelector('h1').textContent, '|', t.text(t.app.querySelector('.stats') || t.app).slice(0, 60));
+btn('Year').click(); await t.tick();
+console.log('YEAR:', t.app.querySelector('h1').textContent, '| label:', t.app.querySelector('.label').textContent, '| stats:', t.text(t.app.querySelector('.stats')));
+btn('Previous year').click(); await t.tick();
+console.log('PREV:', t.app.querySelector('h1').textContent, '| label:', t.app.querySelector('.label').textContent, '| stats:', t.text(t.app.querySelector('.stats')), '| prev disabled:', btn('Previous year').disabled, '| done cells:', t.app.querySelectorAll('.year .c.done').length);
+console.log('ERRORS:', t.errors.length ? t.errors : 'none');

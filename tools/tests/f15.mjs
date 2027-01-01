@@ -1,0 +1,13 @@
+import { setup, base } from './harness.mjs';
+const fx = base(); fx.profiles = [{ id: 'me', display_name: 'Raf', share_progress: false, avatar_path: null, invite_code: 'AB12CD34EF' }];
+fx.groups = [{ id: 'g1', name: 'Family', invite_code: 'grpcode', owner_id: 'me' }]; fx.group_members = [{ group_id: 'g1', user_id: 'me' }];
+const t = await setup(fx, { group_progress: [], group_streaks: [], my_referrals: [{ display_name: 'Anna', joined_at: '2027-01-02T10:00:00Z' }] });
+let shared; Object.defineProperty(t.w.navigator, 'share', { value: async (o) => { shared = o; }, configurable: true });
+await t.tab(4);
+const card = [...t.app.querySelectorAll('section.card')].find((c) => c.textContent.includes('Invite people'));
+console.log('INVITE CARD:', t.text(card));
+[...card.querySelectorAll('button')].find((b) => b.textContent === 'Share invite link').click(); await t.tick();
+console.log('shared link:', shared && shared.url);
+await t.tab(3); [...t.app.querySelectorAll('button')].find((b) => b.textContent === 'Invite').click(); await t.tick();
+console.log('group invite link:', shared && shared.url);
+console.log('ERRORS:', t.errors.length ? t.errors : 'none');

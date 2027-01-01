@@ -1,0 +1,90 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow:hidden;background:#1F1235;font-family:Inter,sans-serif;color:#fff}
+#stage{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 20% 0%,#3a2560 0%,#1F1235 55%,#160c28 100%)}
+.v #stage{width:1080px;height:1920px}.h #stage{width:1920px;height:1080px}
+#phone{position:absolute;background:#0d0818;border-radius:64px;padding:14px;box-shadow:0 40px 90px #0009,0 0 0 2px #ffffff22}
+#screen{position:relative;width:100%;height:100%;border-radius:50px;overflow:hidden;background:#FFF7F0}
+#screen img{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#tap{position:absolute;width:0;height:0;z-index:5}
+#tap i{position:absolute;left:-46px;top:-46px;width:92px;height:92px;border-radius:50%;background:#1F123566;border:5px solid #fff;box-shadow:0 6px 20px #0006}
+#tap b{position:absolute;left:-46px;top:-46px;width:92px;height:92px;border-radius:50%;border:6px solid #FFC233}
+#text{position:absolute}
+#chip{display:inline-block;background:#FF5A36;color:#1F1235;font-weight:800;letter-spacing:.08em;border-radius:99px}
+#cap{font-weight:800;letter-spacing:-.02em;line-height:1.08}
+#sub{color:#D9D0E8;font-weight:500;line-height:1.3}
+#prog{position:absolute;display:flex;gap:10px}#prog span{height:8px;border-radius:9px;background:#ffffff33;flex:1;overflow:hidden}#prog span u{display:block;height:100%;background:#FFC233;width:0}
+.v #phone{left:205px;top:452px;width:670px;height:1450px}
+.v #text{left:70px;right:70px;top:118px}.v #chip{font-size:28px;padding:12px 26px}.v #cap{font-size:62px;margin-top:22px}.v #sub{font-size:35px;margin-top:16px}
+.v #prog{left:70px;right:70px;top:62px}
+.h #phone{left:1296px;top:40px;width:462px;height:1000px;border-radius:52px;padding:11px}.h #screen{border-radius:42px}
+.h #text{left:120px;width:1040px;top:250px}.h #chip{font-size:30px;padding:13px 28px}.h #cap{font-size:86px;margin-top:30px}.h #sub{font-size:44px;margin-top:26px}
+.h #prog{left:120px;width:1040px;top:120px}
+.card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;opacity:0;padding:0 90px}
+.card h1{font-weight:800;letter-spacing:-.03em;line-height:1.02}.card p{color:#D9D0E8;font-weight:500}
+.v .card h1{font-size:118px}.h .card h1{font-size:128px}.v .card p{font-size:46px;margin-top:30px}.h .card p{font-size:50px;margin-top:30px}
+.ben{display:flex;align-items:center;gap:26px;text-align:left;font-weight:700;margin-top:34px}
+.ben s{flex:none;width:64px;height:64px;border-radius:50%;background:#FF5A36;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.v .ben{font-size:50px;width:880px}.h .ben{font-size:52px;width:1200px}
+.cta{margin-top:70px;background:#FFC233;color:#1F1235;font-weight:800;border-radius:99px;padding:26px 54px}.v .cta{font-size:44px}.h .cta{font-size:46px}
+.url{margin-top:26px;color:#D9D0E8;font-weight:600;white-space:pre-line}.v .url{font-size:36px}.h .url{font-size:38px}
+</style></head><body>
+<div id="stage">
+ <div id="prog"></div>
+ <div id="text"><span id="chip"></span><div id="cap"></div><div id="sub"></div></div>
+ <div id="phone"><div id="screen"><div id="tap"><b></b><i></i></div></div></div>
+ <div class="card" id="intro">
+  <svg viewBox="0 0 512 512" width="230" height="230"><rect width="512" height="512" rx="112" fill="#FF5A36"/><g transform="rotate(-90 256 256)" fill="none" stroke-width="46"><circle cx="256" cy="256" r="150" stroke="#FFFFFF" stroke-dasharray="58.54 20" stroke-dashoffset="-10"/></g><polygon points="256,178 277.7,232.1 335.9,236 291.2,273.4 305.4,330 256,299 206.6,330 220.8,273.4 176.1,236 234.3,232.1" fill="#1F1235"/></svg>
+  <h1 style="margin-top:50px">Habit Journal</h1><p id="in2">Big goals. Small daily habits.</p><p id="in3" style="color:#FFC233;font-weight:700">How it works, in under three minutes</p>
+ </div>
+ <div class="card" id="outro">
+  <h1 style="margin-bottom:26px">What you get</h1>
+  <div class="ben" id="b1"><s><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1F1235" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></s><span>Finally finish the goal you keep putting off</span></div>
+  <div class="ben" id="b2"><s><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1F1235" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></s><span>Build habits that stick</span></div>
+  <div class="ben" id="b3"><s><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1F1235" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></s><span>You won't be doing it alone</span></div>
+  <div class="cta" id="cta">Ask a friend for an invite</div><div class="url" id="url">or join the waiting list: habits.e-rafal.com/welcome</div>
+ </div>
+</div>
+<script>
+const fmt=new URLSearchParams(location.search).get('fmt')||'v';document.body.className=fmt;
+const $=id=>document.getElementById(id),clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=clamp(x);return 1-Math.pow(1-x,3)};
+let TL,imgs={},lastCap=null;
+const Q=new URLSearchParams(location.search),SH=Q.get('shots')||'shots';
+(async()=>{TL=await (await fetch(Q.get('tl')||'tl.json')).json();
+ const ST=TL.strings;if(ST){$('in2').textContent=ST.tag;$('in3').textContent=ST.how;$('outro').querySelector('h1').textContent=ST.get;['b1','b2','b3'].forEach((id,i)=>$(id).querySelector('span').textContent=ST.benefits[i]);$('cta').textContent=ST.cta;$('url').textContent=ST.url}
+ const names=[...new Set(TL.items.filter(i=>i.img).map(i=>i.img))];
+ await Promise.all(names.map(n=>new Promise(r=>{const im=new Image();im.onload=r;im.src=SH+'/'+n+'.png';im.dataset.n=n;$('screen').insertBefore(im,$('tap'));imgs[n]=im})));
+ $('prog').innerHTML=TL.sections.map(()=>'<span><u></u></span>').join('');
+ await document.fonts.ready;window.setT(0);window.ready=true})();
+function show(el,a,dy){el.style.opacity=a.toFixed(3);el.style.transform=`translateY(${((1-a)*(dy||0)).toFixed(1)}px)`}
+window.setT=(T)=>{const items=TL.items;let k=items.length-1;for(let i=0;i<items.length;i++)if(T>=items[i].t&&T<items[i].t+items[i].dur){k=i;break}
+ const it=items[k],t=T-it.t,left=it.dur-t;const sig=[k];
+ const isStep=it.kind==='step';
+ // cards
+ let ia=0,oa=0;
+ if(it.kind==='intro'){ia=Math.min(ease(t/0.5),clamp(left/0.4));show($('in2'),ease((t-0.9)/0.5),30);show($('in3'),ease((t-2.0)/0.5),30)}
+ if(it.kind==='outro'){oa=ease(t/0.5)*(left<0.6?clamp(left/0.6):1);['b1','b2','b3','cta','url'].forEach((id,i)=>show($(id),ease((t-(it.cues||[2.0,4.9,6.7,8.6,10.4])[i])/0.5),30))}
+ $('intro').style.opacity=ia.toFixed(3);$('outro').style.opacity=oa.toFixed(3);sig.push(ia.toFixed(2),oa.toFixed(2),it.kind==='outro'?Math.min(t,14).toFixed(2):'',it.kind==='intro'?Math.min(t,3).toFixed(2):'');
+ // phone + text
+ const prev=items[k-1],firstStep=isStep&&(!prev||prev.kind!=='step');
+ let pa=isStep?1:0;if(firstStep)pa=ease((t-0.1)/0.6);if(isStep&&items[k+1]&&items[k+1].kind==='outro')pa=clamp(left/0.4);
+ for(const e of ['phone','text','prog']){$(e).style.opacity=pa.toFixed(3)}
+ $('phone').style.transform=`translateY(${((1-pa)*80).toFixed(1)}px)`;sig.push(pa.toFixed(2));
+ for(const n in imgs)imgs[n].style.opacity=0;
+ let ripple=0,tapA=0,tx=0,ty=0;
+ if(isStep){
+  const x=ease(t/0.3);imgs[it.img].style.opacity=1;imgs[it.img].style.zIndex=2;
+  if(prev&&prev.kind==='step'&&prev.img!==it.img&&x<1){imgs[prev.img].style.opacity=1;imgs[prev.img].style.zIndex=1;imgs[it.img].style.opacity=x.toFixed(3)}
+  sig.push(x.toFixed(2));
+  $('chip').textContent=(it.section+1)+' · '+it.label;
+  const changed=!prev||prev.cap!==it.cap;const ca=changed?ease(t/0.4):1;
+  $('cap').textContent=it.cap;$('sub').textContent=it.sub||'';show($('cap'),ca,24);show($('sub'),changed?ease((t-0.15)/0.4):1,24);sig.push(ca.toFixed(2),changed?ease((t-0.15)/0.4).toFixed(2):1);
+  const spans=$('prog').children;for(let i=0;i<spans.length;i++){let f=i<it.section?1:i>it.section?0:0;if(i===it.section){const sec=items.filter(q=>q.section===i);const a=sec[0].t,b=sec[sec.length-1].t+sec[sec.length-1].dur;f=(T-a)/(b-a)}spans[i].firstChild.style.width=(f*100).toFixed(1)+'%'}
+  sig.push(Math.round(T*2));
+  if(it.tap){const W=$('screen').clientWidth/390;tx=it.tap[0]*W;ty=it.tap[1]*W;const a=1.05-left;  // starts 1.05 s before the end
+   if(a>0){tapA=ease(a/0.25);const press=clamp((a-0.55)/0.12)-clamp((a-0.8)/0.2);ripple=clamp((a-0.62)/0.4);
+    $('tap').style.left=tx+'px';$('tap').style.top=ty+'px';$('tap').firstChild.nextSibling.style.transform=`scale(${(1.25-0.25*tapA-0.16*press).toFixed(3)})`;
+    $('tap').firstChild.style.transform=`scale(${(1+ripple*1.3).toFixed(3)})`;$('tap').firstChild.style.opacity=(ripple>0?1-ripple:0).toFixed(3);sig.push(a.toFixed(2))}}}
+ $('tap').style.opacity=tapA.toFixed(3);
+ return sig.join('|')};
+</script></body></html>

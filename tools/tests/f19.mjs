@@ -1,0 +1,12 @@
+import { setup, base, dayAgo } from './harness.mjs';
+const fx = base();
+const start = dayAgo(Number(process.env.AGO || 0));
+if (!process.env.NOHABIT) fx.habits = [{ id: 'h1', user_id: 'me', title: 'Read', kind: 'build', days: [0,1,2,3,4,5,6], start_date: start, created_at: start + 'T08:00:00Z', goal_id: null }];
+if (process.env.DONE) fx.checkins = [{ habit_id: 'h1', user_id: 'me', day: dayAgo(0), status: 'done', amount: null }];
+const t = await setup(fx, { group_progress: [], group_streaks: [], my_referrals: [] });
+const cs = [...t.app.querySelectorAll('.week .c')].map((c) => c.className.replace('c ', '').replace(/^c$/, '-'));
+console.log('WEEK:', cs.join(' | '));
+await t.tab(2);
+const card = [...t.app.querySelectorAll('section.card')].find((c) => c.textContent.includes('Weekly reviews'));
+console.log('REVIEW:', card.querySelector('p').textContent, '| button:', card.querySelector('button')?.textContent || 'none');
+console.log('ERRORS:', t.errors.length ? t.errors : 'none');

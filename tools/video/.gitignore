@@ -1,0 +1,11 @@
+shots/
+shots_pl/
+voice/
+voice_pl/
+*.mp4
+*.wav
+*.log
+tl*.json
+node_modules/
+model/
+__pycache__/

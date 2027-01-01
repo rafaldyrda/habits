@@ -1,0 +1,8 @@
+{
+  "name": "habit-journal-tests",
+  "private": true,
+  "type": "module",
+  "description": "Quick checks that run the real app code against made-up data, without a browser or a database.",
+  "scripts": { "test": "bash run.sh" },
+  "dependencies": { "jsdom": "^31.3.0" }
+}

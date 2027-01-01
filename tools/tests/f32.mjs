@@ -1,0 +1,13 @@
+import { setup, base } from './harness.mjs';
+const fx = base();
+fx.profiles = [{ id: 'me', display_name: 'Raf', share_progress: true, avatar_path: null }, { id: 'u2', display_name: 'Maya', share_progress: true, avatar_path: null }, { id: 'u3', display_name: 'Rob', share_progress: false, avatar_path: null }, { id: 'u4', display_name: 'Ola', share_progress: true, avatar_path: null }];
+fx.groups = [{ id: 'g2', name: 'The 1% Club', owner_id: 'me', invite_code: 'gmine' }];
+fx.group_members = ['me', 'u2', 'u3', 'u4'].map((u) => ({ group_id: 'g2', user_id: u }));
+const p = (id, d) => ({ user_id: id, display_name: '', day_pct: d, week_pct: 50, month_pct: 60 });
+const counts = process.env.NOCOUNTS ? [] : [{ user_id: 'me', habits_today: 4 }, { user_id: 'u2', habits_today: 1 }, { user_id: 'u4', habits_today: 0 }];
+const t = await setup(fx, { group_progress: [p('me', 25), p('u2', 100), p('u4', null)], group_streaks: [], my_referrals: [], my_invite_code: 'X', group_habit_counts: counts });
+localStorage.setItem('installAsked', '1');
+await t.tab(3); await t.tick();
+console.log([...t.app.querySelectorAll('.member .heading-sm')].map((n) => n.textContent.trim()).join(' | '));
+console.log('rpc called:', t.calls.some((c) => c[1] === 'group_habit_counts'), '| privacy text:', /how many habits you have today/.test(t.text()));
+console.log('ERRORS:', t.errors.length ? t.errors : 'none');
