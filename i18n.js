@@ -669,4 +669,7 @@ const PL = {
  "Move {0} down": "Przesuń {0} w dół",
  "Save order": "Zapisz kolejność",
  "Order saved.": "Kolejność zapisana.",
+ "({0} today)": "({0} dziś)",
+ "Members see three percentages (today, this week and this month) and how many habits you have today. Your kept days also count toward the group streak. They never see what your habits, goals or notes are.": "Członkowie widzą trzy wartości procentowe (dziś, ten tydzień i ten miesiąc) oraz liczbę Twoich nawyków na dziś. Twoje zaliczone dni liczą się też do serii grupy. Nigdy nie widzą, jakie masz nawyki, cele ani notatki.",
+ "Your three percentages (today, this week and this month) and how many habits you have today": "Twoje trzy wartości procentowe (dziś, ten tydzień i ten miesiąc) oraz liczba Twoich nawyków na dziś",
 };

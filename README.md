@@ -89,3 +89,9 @@ People can switch on one daily notification on Profile. It is sent only when hab
 On Today, "Reorder" opens a list of your habits with up and down arrows. The order is saved per person
 (`habits.sort_order`, written by the `set_habit_order` function) and is used everywhere habits are listed.
 Habits that have not been placed yet come after the placed ones, oldest first.
+
+## Habit counts in groups
+
+Beside each name on the Group page the app shows how many habits that person has today, for example
+"Maya (3 habits today)". The number comes from `group_habit_counts`, which follows the same rule as the
+percentages: you see yourself and group mates who share their progress. Only the number is shared, never the habits.

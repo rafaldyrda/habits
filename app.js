@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011008';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011008';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011123';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011123';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202701011008';
+} from './logic.js?v=202701011123';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -256,7 +256,7 @@ async function loadOwn() {
 }
 
 async function loadGroup() {
-  const [groups, members, profiles, progress, streaks, cheers, board] = await Promise.all([
+  const [groups, members, profiles, progress, streaks, cheers, board, counts] = await Promise.all([
     sb.from('groups').select('id, name, invite_code, owner_id').order('created_at'),
     sb.from('group_members').select('group_id, user_id'),
     sb.from('profiles').select('id, display_name, avatar_path'),
@@ -264,8 +264,11 @@ async function loadGroup() {
     sb.rpc('group_streaks', { today: ymd(today()) }),
     sb.from('cheers').select('id, group_id, from_user, to_user, day, created_at').gte('day', ymd(addDays(today(), -1))),
     sb.rpc('challenge_board', { p_today: ymd(today()) }),
+    sb.rpc('group_habit_counts', { today: ymd(today()) }),
   ]);
   for (const result of [groups, members, profiles, progress, streaks]) if (result.error) throw result.error;
+  // How many habits each person has today. A nicety: a problem here never hides the group.
+  state.habitCounts = new Map(counts.error || !Array.isArray(counts.data) ? [] : counts.data.map((row) => [row.user_id, row.habits_today]));
 
   state.groups = groups.data;
   state.members = members.data;
@@ -2632,11 +2635,15 @@ function percent(value) {
 }
 
 function progressRow(userId, name, row, hiddenText) {
+  const count = state.habitCounts ? state.habitCounts.get(userId) : null;
   const stat = (label, value) => h('div', { class: 'stat' }, h('b', {}, percent(value)), h('span', {}, label));
   return h('div', { class: 'member' },
     h('div', { class: 'row', style: 'gap: 8px' },
       avatar(userId, name, 32),
-      h('p', { class: 'heading-sm grow', style: 'overflow-wrap: anywhere' }, name),
+      h('p', { class: 'heading-sm grow', style: 'overflow-wrap: anywhere' },
+        name,
+        row && count != null && h('span', { class: 'habit-count' }, ' ', t('({0} today)', `${count} ${tn(count, 'habit')}`)),
+      ),
     ),
     row
       ? h('div', { class: 'statrow' }, stat(t('Today'), row.day_pct), stat(t('This week'), row.week_pct), stat(t('This month'), row.month_pct))
@@ -2808,7 +2815,7 @@ function groupScreen() {
       }),
       h('span', {},
         h('span', { class: 'strong' }, t('Share my progress with my groups')),
-        h('span', { class: 'hint' }, t('Members see three percentages: today, this week and this month. Your kept days also count toward the group streak. They never see your habits, goals or notes.')),
+        h('span', { class: 'hint' }, t('Members see three percentages (today, this week and this month) and how many habits you have today. Your kept days also count toward the group streak. They never see what your habits, goals or notes are.')),
       ),
     ),
     h('hr', { class: 'divider' }),
@@ -2825,7 +2832,7 @@ function groupScreen() {
       h('p', { class: 'heading-sm' }, t('Members can see')),
       h('ul', { class: 'plain' },
         h('li', {}, t('Your nickname and photo')),
-        h('li', {}, sharing ? t('Your three percentages: today, this week and this month') : t('Nothing about your progress while sharing is off')),
+        h('li', {}, sharing ? t('Your three percentages (today, this week and this month) and how many habits you have today') : t('Nothing about your progress while sharing is off')),
         h('li', {}, sharing ? t('How many members have kept today, as a count that includes you') : t('You are left out of the group streak while sharing is off')),
       ),
       h('p', { class: 'heading-sm' }, t('Members never see')),
@@ -3142,7 +3149,7 @@ function setUser(user) {
   }
   if (next) loadEverything();
   else {
-    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), pauses: [], paused: new Map(), cheers: [], challenges: [], reminder: null, pushHere: false, amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), streaks: new Map(), avatars: new Map(), referrals: [], tab: 'today', loading: true, loadError: null, groupError: false });
+    Object.assign(state, { profile: null, goals: [], habits: [], checkins: new Map(), skips: new Map(), pauses: [], paused: new Map(), cheers: [], challenges: [], reminder: null, pushHere: false, amounts: new Map(), notes: new Map(), reviews: new Map(), viewDay: null, groups: [], members: [], progress: new Map(), habitCounts: new Map(), streaks: new Map(), avatars: new Map(), referrals: [], tab: 'today', loading: true, loadError: null, groupError: false });
     storageSet('pendingJoin', null); // an unanswered group invite does not carry over to the next person on this device
     render();
   }
