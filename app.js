@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701010215';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701010215';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011008';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011008';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202701010215';
+} from './logic.js?v=202701011008';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -86,6 +86,8 @@ const ICONS = {
   profile: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   prev: '<path d="M15 18l-6-6 6-6"/>',
+  up: '<path d="M18 15l-6-6-6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
   next: '<path d="M9 18l6-6-6-6"/>',
   more: '<circle cx="5" cy="12" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="19" cy="12" r="1.25"/>',
   share: '<path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>',
@@ -232,7 +234,7 @@ async function loadOwn() {
   // The invite code is read on its own: group mates can see a profile's name and photo, never its code.
   state.profile = profile.data && { ...profile.data, invite_code: typeof myCode.data === 'string' ? myCode.data : '' };
   state.goals = goals.data;
-  state.habits = habits.data;
+  state.habits = inOrder(habits.data);
   state.checkins = groupCheckins(checkins, 'done');
   state.skips = groupCheckins(checkins, 'skipped');
   state.pauses = pauses.data || [];
@@ -1507,6 +1509,78 @@ function field(label, input, hint) {
 }
 
 // A short list of actions for one habit on one day.
+// The person's own order first; habits they have not placed yet follow, oldest first.
+function inOrder(habits) {
+  return [...habits].sort((x, y) => {
+    const a = x.sort_order == null ? Infinity : x.sort_order;
+    const b = y.sort_order == null ? Infinity : y.sort_order;
+    if (a !== b) return a - b;
+    return String(x.created_at || '').localeCompare(String(y.created_at || ''));
+  });
+}
+
+// Lets the person put their habits in the order they want to see them on Today.
+function reorderDialog() {
+  let list = [...state.habits];
+  const rows = h('div', { class: 'stack order-list' });
+  const move = (index, step) => {
+    const target = index + step;
+    if (target < 0 || target >= list.length) return;
+    [list[index], list[target]] = [list[target], list[index]];
+    draw(list[target].id, step);
+  };
+  const draw = (focusId, step) => {
+    rows.replaceChildren(...list.map((habit, index) => {
+      const goal = habit.goal_id ? state.goals.find((item) => item.id === habit.goal_id) : null;
+      return h('div', { class: 'order-row' },
+        h('span', { class: 'order-place', 'aria-hidden': 'true' }, index + 1),
+        h('span', { class: 'grow' },
+          h('span', { class: 'strong' }, habit.title),
+          goal && h('span', { class: 'hint' }, goal.title),
+        ),
+        h('button', { class: 'more', type: 'button', 'data-move': `${habit.id}:-1`, 'aria-label': t('Move {0} up', habit.title), disabled: index === 0, onclick: () => move(index, -1) }, icon('up', 20, 2)),
+        h('button', { class: 'more', type: 'button', 'data-move': `${habit.id}:1`, 'aria-label': t('Move {0} down', habit.title), disabled: index === list.length - 1, onclick: () => move(index, 1) }, icon('down', 20, 2)),
+      );
+    }));
+    // Keep the finger or keyboard on the habit that just moved.
+    if (focusId) {
+      const same = rows.querySelector(`[data-move="${focusId}:${step}"]`);
+      const other = rows.querySelector(`[data-move="${focusId}:${-step}"]`);
+      const next = same && !same.disabled ? same : other;
+      if (next) next.focus();
+    }
+  };
+  draw();
+  const close = () => dialog.close();
+  const save = async () => {
+    const ids = list.map((habit) => habit.id);
+    saveButton.disabled = true;
+    const ok = await run(() => sb.rpc('set_habit_order', { habit_ids: ids }), t('Order saved.'));
+    saveButton.disabled = false;
+    if (!ok) return;
+    list.forEach((habit, index) => { habit.sort_order = index + 1; });
+    state.habits = inOrder(state.habits);
+    close();
+  };
+  const saveButton = h('button', { class: 'btn primary', type: 'button', onclick: save }, t('Save order'));
+  const dialog = h('dialog', {},
+    h('div', { class: 'stack-lg' },
+      h('div', {},
+        h('h2', { class: 'card-title' }, t('Order your habits')),
+        h('p', { class: 'hint' }, t('Use the arrows to move a habit up or down. This is the order you see on Today.')),
+      ),
+      rows,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn ghost', type: 'button', onclick: close }, t('Cancel')),
+        saveButton,
+      ),
+    ),
+  );
+  dialog.addEventListener('close', () => { dialog.remove(); render(); });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 function habitMenu(habit, day) {
   const key = ymd(day);
   const isSkipped = skipSet(habit.id).has(key);
@@ -1932,6 +2006,10 @@ function todayScreen() {
   const building = shown.filter((habit) => habit.kind !== 'quit' && !isWeekly(habit) && !inChallenge.includes(habit));
   const anyDay = shown.filter((habit) => habit.kind !== 'quit' && isWeekly(habit));
   const quitting = shown.filter((habit) => habit.kind === 'quit');
+  const showChallenges = inChallenge.length > 0 || comingUp.length > 0;
+  const reorderButton = state.habits.length > 1
+    ? h('button', { class: 'btn ghost small', type: 'button', onclick: reorderDialog }, t('Reorder'))
+    : null;
   const habitRow = (habit) => {
     const isQuit = habit.kind === 'quit';
     const weekly = isWeekly(habit);
@@ -2005,7 +2083,7 @@ function todayScreen() {
       ),
       h('button', { class: 'btn primary', type: 'button', onclick: () => reviewDialog(reviewWeek(now)) }, t('Start the review')),
     ),
-    (inChallenge.length > 0 || comingUp.length > 0) && h('section', { class: 'stack' },
+    showChallenges && h('section', { class: 'stack' },
       h('h2', { class: 'label' }, t('Group challenge')),
       inChallenge.map(habitRow),
       comingUp.map((challenge) => h('div', { class: 'paused-row' },
@@ -2016,8 +2094,11 @@ function todayScreen() {
         h('span', { class: 'badge neutral' }, t('You are in')),
       )),
     ),
-    (building.length > 0 || !(inChallenge.length || comingUp.length)) && h('section', { class: 'stack' },
-      h('h2', { class: 'label' }, t('Habits')),
+    (building.length > 0 || !showChallenges || reorderButton) && h('section', { class: 'stack' },
+      h('div', { class: 'row between' },
+        h('h2', { class: 'label' }, t('Habits')),
+        reorderButton,
+      ),
       !state.habits.length && emptyState(t('No habits yet. Start with one goal and one small habit.'), t('Set up a goal'), () => { state.tab = 'goals'; render(); }),
       state.habits.length > 0 && !building.length && h('p', { class: 'muted' }, pausedNow.length && pausedNow.length === state.habits.length ? t('All your habits are paused.') : isToday ? t('Nothing is scheduled for today.') : t('Nothing was scheduled for this day.')),
       building.map(habitRow),

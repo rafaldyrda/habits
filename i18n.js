@@ -661,5 +661,12 @@ const PL = {
  "You did today's habit. See you tomorrow.": "Dzisiejszy nawyk zrobiony. Do jutra.",
  "You did all {0} of today's habits. That is a kept day.": "Wszystkie dzisiejsze nawyki zrobione ({0}). To zaliczony dzień.",
  "You did your first habit of the day.": "Pierwszy nawyk dnia zrobiony.",
- "Tap to continue": "Dotknij, aby kontynuować"
+ "Tap to continue": "Dotknij, aby kontynuować",
+ "Reorder": "Zmień kolejność",
+ "Order your habits": "Ustaw kolejność nawyków",
+ "Use the arrows to move a habit up or down. This is the order you see on Today.": "Strzałkami przesuwasz nawyk w górę lub w dół. W tej kolejności widzisz nawyki na ekranie Dziś.",
+ "Move {0} up": "Przesuń {0} w górę",
+ "Move {0} down": "Przesuń {0} w dół",
+ "Save order": "Zapisz kolejność",
+ "Order saved.": "Kolejność zapisana.",
 };

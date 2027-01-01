@@ -83,3 +83,9 @@ People can switch on one daily notification on Profile. It is sent only when hab
 - Joining adds the habit to the person's own list. Only people who joined see each other's daily ticks for that habit.
 - The tables (`challenges`, `challenge_members`) are closed. Everything goes through database functions: `start_challenge`, `join_challenge`, `leave_challenge`, `close_challenge` and `challenge_board`.
 - Added by `supabase/migrations/0019_challenges.sql`. The `reminders` service sends the "new challenge" notification.
+
+## Habit order
+
+On Today, "Reorder" opens a list of your habits with up and down arrows. The order is saved per person
+(`habits.sort_order`, written by the `set_habit_order` function) and is used everywhere habits are listed.
+Habits that have not been placed yet come after the placed ones, oldest first.
