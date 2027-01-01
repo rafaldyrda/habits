@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011428';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011428';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011436';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011436';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202701011428';
+} from './logic.js?v=202701011436';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -1585,6 +1585,30 @@ function reorderDialog() {
   dialog.showModal();
 }
 
+// "compact" shows the icon alone, for headers that are already full.
+function helpButton(compact = false) {
+  if (compact) return h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Help'), onclick: helpDialog }, icon('help', 22, 2));
+  return h('button', { class: 'navbtn help-btn', type: 'button', onclick: helpDialog }, icon('help', 20, 2), t('Help'));
+}
+
+// Opens a video full screen as soon as it starts playing, and leaves full screen when it ends.
+function playFullScreen(video) {
+  video.addEventListener('play', () => {
+    try {
+      if (document.fullscreenElement || video.webkitDisplayingFullscreen) return;
+      if (video.requestFullscreen) { const asked = video.requestFullscreen(); if (asked && asked.catch) asked.catch(() => {}); }
+      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+    } catch { /* the video still plays in place */ }
+  });
+  video.addEventListener('ended', () => {
+    try {
+      if (document.fullscreenElement === video && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else if (video.webkitDisplayingFullscreen && video.webkitExitFullscreen) video.webkitExitFullscreen();
+    } catch { /* nothing to leave */ }
+  });
+  return video;
+}
+
 // A short guide to the app: the video tour and what each screen is for.
 function helpDialog() {
   const item = (title, text) => h('li', { class: 'help-item' }, h('span', { class: 'strong' }, title), h('span', { class: 'hint' }, text));
@@ -1595,9 +1619,10 @@ function helpDialog() {
         h('h2', { class: 'card-title' }, t('How to use Habit Journal')),
         h('p', { class: 'hint' }, t('Watch the two-minute tour, or read the short version below.')),
       ),
-      h('video', { class: 'help-video', controls: '', preload: 'none', playsinline: '', poster: './media/tour-vertical.jpg', 'aria-label': t('Video tour of Habit Journal') },
+      playFullScreen(h('video', { class: 'help-video', controls: '', preload: 'none', poster: './media/tour-vertical.jpg', 'aria-label': t('Video tour of Habit Journal') },
         h('source', { src: './media/tour-vertical.mp4', type: 'video/mp4' }),
-      ),
+      )),
+      h('p', { class: 'hint', style: 'text-align: center' }, t('The video opens full screen when you press play.')),
       LANG !== 'en' && h('p', { class: 'hint' }, t('The video is in English.')),
       h('ul', { class: 'help-list' },
         item(t('Goals'), t('Set where you want to be by the end of the year, then add a few small habits to each goal.')),
@@ -2098,7 +2123,7 @@ function todayScreen() {
       h('div', { class: 'row between' },
         h('p', { class: 'label' }, t('{0} · Week {1}', dateLabel, isoWeek(day))),
         h('div', { class: 'daynav' },
-          h('button', { class: 'navbtn help-btn', type: 'button', onclick: helpDialog }, icon('help', 20, 2), t('Help')),
+          helpButton(),
           h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Previous day'), disabled: addDays(day, -1) < earliest, onclick: () => go(addDays(day, -1)) }, icon('prev', 22, 2)),
           h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Next day'), disabled: isToday, onclick: () => go(addDays(day, 1)) }, icon('next', 22, 2)),
         ),
@@ -2226,9 +2251,12 @@ function goalsScreen() {
   };
 
   return h('main', { class: 'screen' },
-    h('div', {},
-      h('p', { class: 'label' }, `${count(state.goals.length, 'goal')} · ${count(state.habits.length, 'habit')}`),
-      h('h1', { class: 'title' }, t('Your goals')),
+    h('div', { class: 'row between pagehead' },
+      h('div', { class: 'grow' },
+        h('p', { class: 'label' }, `${count(state.goals.length, 'goal')} · ${count(state.habits.length, 'habit')}`),
+        h('h1', { class: 'title' }, t('Your goals')),
+      ),
+      helpButton(),
     ),
     h('div', { class: 'stack' },
       h('button', { class: 'btn primary block', type: 'button', onclick: () => goalDialog(null) }, icon('plus'), t('Add a goal')),
@@ -2422,10 +2450,13 @@ function yearScreen() {
         h('h1', { class: 'title' }, monthly ? monthName : String(year)),
       ),
       monthly && h('div', { class: 'daynav', style: 'margin: 0' },
+        helpButton(true),
         h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Previous month'), disabled: state.monthOffset <= minOffset, onclick: move(-1) }, icon('prev', 22, 2)),
         h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Next month'), disabled: state.monthOffset >= 0, onclick: move(1) }, icon('next', 22, 2)),
       ),
+      !monthly && minYear >= 0 && helpButton(),
       !monthly && minYear < 0 && h('div', { class: 'daynav', style: 'margin: 0' },
+        helpButton(true),
         h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Previous year'), disabled: state.yearOffset <= minYear, onclick: moveYear(-1) }, icon('prev', 22, 2)),
         h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Next year'), disabled: thisYear, onclick: moveYear(1) }, icon('next', 22, 2)),
       ),
@@ -2880,9 +2911,12 @@ function groupScreen() {
   );
 
   return h('main', { class: 'screen' },
-    h('div', {},
-      h('p', { class: 'label' }, t('Private by default')),
-      h('h1', { class: 'title' }, t('Group')),
+    h('div', { class: 'row between pagehead' },
+      h('div', { class: 'grow' },
+        h('p', { class: 'label' }, t('Private by default')),
+        h('h1', { class: 'title' }, t('Group')),
+      ),
+      helpButton(),
     ),
     loadNotice,
     !state.groups.length && h('p', { class: 'muted' }, t('Compare progress with people you invite. They see how much of your plan you completed, never what your habits are.')),
@@ -2900,16 +2934,12 @@ function profileScreen() {
     onchange: (event) => { const file = event.target.files[0]; event.target.value = ''; uploadPhoto(file); },
   });
   return h('main', { class: 'screen' },
-    h('div', {},
-      h('p', { class: 'label' }, t('Your account')),
-      h('h1', { class: 'title' }, t('Profile')),
-    ),
-    h('section', { class: 'card row between', style: 'gap: 12px' },
+    h('div', { class: 'row between pagehead' },
       h('div', { class: 'grow' },
-        h('h2', { class: 'card-title' }, t('New here?')),
-        h('p', { class: 'hint' }, t('Watch the tour and see what each screen is for.')),
+        h('p', { class: 'label' }, t('Your account')),
+        h('h1', { class: 'title' }, t('Profile')),
       ),
-      h('button', { class: 'btn secondary', type: 'button', onclick: helpDialog }, icon('help', 18, 2), t('Help')),
+      helpButton(),
     ),
     h('section', { class: 'card' },
       h('div', { class: 'row', style: 'gap: 16px' },

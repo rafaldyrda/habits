@@ -573,3 +573,5 @@ dialog.help { max-width: 440px; }
 .help-video { display: block; width: 100%; max-width: 250px; aspect-ratio: 9 / 16; margin: 0 auto; border-radius: 16px; background: #1f1235; }
 .help-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .help-item .strong, .help-item .hint { display: block; margin: 0; }
+.pagehead { align-items: flex-start; gap: 8px; }
+.pagehead .help-btn { flex: none; margin-top: 2px; }

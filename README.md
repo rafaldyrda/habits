@@ -99,6 +99,6 @@ percentages: you see yourself and group mates who share their progress. Only the
 ## Video tour and Help
 
 `media/` holds the tutorial video in two shapes (`tour-landscape.mp4`, `tour-vertical.mp4`) and their preview images.
-The welcome page shows it in the "Watch the tour" section (wide screens get the landscape file, phones the vertical one).
-In the app, "Help" on Today and on Profile opens a short guide with the same video and one line about each screen.
-The video only starts loading when someone presses play.
+The welcome page shows it in the hero, beside the headline (wide screens get the landscape file, narrower ones the vertical one).
+In the app, every page has a "Help" button in its header. It opens a short guide with the same video and one line about each screen.
+The video only starts loading when someone presses play, and it opens full screen when it starts.
