@@ -53,6 +53,20 @@ h3{font-size:21px;line-height:28px;font-weight:800;letter-spacing:-.01em}
 .wl.dark label{color:#fff}.wl.dark input{background:var(--plum2);border-color:#4B3A69;color:#fff}.wl.dark input::placeholder{color:#B9AECB}.wl.dark .note{color:#B9AECB}.wl.dark .err{color:#FFB4AB}.wl.dark input:focus-visible,.wl.dark button:focus-visible{outline-color:#fff}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .done{font-size:17px;font-weight:800;padding:6px 0}
+.hero-head{margin-top:64px;text-align:center}.hero-head h1{max-width:none}.hero-head .sub{margin:22px auto 0;max-width:720px}
+.hero-head+.hero-row{margin-top:40px;flex-direction:column;align-items:center;gap:40px}
+.hero-art.tour{width:100%;max-width:760px;margin:0}.hero-row .hero-text{flex:none;width:100%;max-width:640px}.hero-row .formbox{margin-top:0}
+.tour-open{position:relative;display:block;width:100%;padding:0;border:0;border-radius:20px;overflow:hidden;background:#160c28;cursor:pointer;box-shadow:0 24px 60px rgba(31,18,53,.35);font:inherit;color:#fff;text-align:left}
+.tour-open img{display:block;width:100%;height:auto}
+.tour-play{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;background:var(--amber);display:flex;align-items:center;justify-content:center;box-shadow:0 10px 30px rgba(0,0,0,.4);transition:transform .15s}
+.tour-play svg{margin-left:4px}.tour-open:hover .tour-play,.tour-open:focus-visible .tour-play{transform:scale(1.08)}
+.tour-cap{position:absolute;left:0;right:0;bottom:0;padding:34px 18px 14px;font-size:15px;font-weight:800;background:linear-gradient(transparent,rgba(22,12,40,.9))}
+dialog.tourbox{width:fit-content;max-width:none;margin:auto;background:#160c28;border-radius:18px;overflow:visible;padding:0}
+dialog.tourbox video{display:block;border-radius:18px;background:#160c28;width:min(1100px,calc(100vw - 32px));height:auto;max-height:calc(100vh - 96px)}
+dialog.tourbox.tall video{width:auto;height:min(calc(100vh - 96px),calc((100vw - 32px) * 16 / 9));aspect-ratio:9/16}
+.tour-close{position:absolute;right:0;top:-46px;width:40px;height:40px;border:0;border-radius:50%;background:#fff;color:#1F1235;font-size:24px;line-height:1;font-weight:700;cursor:pointer}
+@media (max-width:700px){.hero-head{margin-top:36px}.hero-head+.hero-row{margin-top:24px}}
+@media (min-width:701px){.hero-row .wl .fields{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.hero-row .wl .fields button{grid-column:1/-1}}
 .cream{background:var(--cream)}.dark{background:var(--ink);color:#fff}.dark .lead{color:#D9D0E6}
 .num{font-size:15px;font-weight:800;color:var(--br7);margin-bottom:8px}
 .feat{grid-column:span 2;background:var(--ink);color:#fff;border-radius:24px;padding:40px}.feat .big{font-size:clamp(56px,7vw,84px);line-height:1;font-weight:800;letter-spacing:-.04em;color:var(--amber)}.feat h3{font-size:clamp(20px,2.2vw,26px);line-height:1.35;margin-top:14px;max-width:560px}.feat .sm{color:#D9D0E6;font-size:16px;line-height:25px;max-width:600px}.feat .src{color:#B9AECB}
@@ -77,10 +91,13 @@ dialog{border:0;border-radius:24px;padding:0;width:min(420px,calc(100vw - 32px))
 <body>
 <header class="hero"><div class="wrap">
 <nav class="nav" aria-label="Główne"><a class="brand" href="./"><svg role="img" aria-label="Logo Habit Journal" width="40" height="40" viewBox="0 0 512 512" style="flex:none;display:block"><rect width="512" height="512" rx="112" fill="#1F1235"/><path d="M266.5 106.4 A150 150 0 0 1 321.8 121.2" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M339.9 131.6 A150 150 0 0 1 380.4 172.1" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M390.8 190.2 A150 150 0 0 1 405.6 245.5" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M405.6 266.5 A150 150 0 0 1 390.8 321.8" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M380.4 339.9 A150 150 0 0 1 339.9 380.4" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M321.8 390.8 A150 150 0 0 1 266.5 405.6" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M245.5 405.6 A150 150 0 0 1 190.2 390.8" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M172.1 380.4 A150 150 0 0 1 131.6 339.9" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M121.2 321.8 A150 150 0 0 1 106.4 266.5" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M106.4 245.5 A150 150 0 0 1 121.2 190.2" stroke="#FF8A70" stroke-width="46" fill="none"/><path d="M131.6 172.1 A150 150 0 0 1 172.1 131.6" stroke="#FF8A70" stroke-width="46" fill="none"/><path d="M190.2 121.2 A150 150 0 0 1 245.5 106.4" stroke="#FF8A70" stroke-width="46" fill="none"/><polygon points="256.0,178.0 274.8,230.1 330.2,231.9 286.4,265.9 301.8,319.1 256.0,288.0 210.2,319.1 225.6,265.9 181.8,231.9 237.2,230.1" fill="#FFC233"/></svg><span>Habit Journal</span></a><span><a class="signin" href="../?lang=en" lang="en" hreflang="en" style="margin-right:18px">English</a><a class="signin" href="../../">Zaloguj się</a></span></nav>
-<div class="hero-row"><div class="hero-text">
-<span class="pill">Dla zapracowanych, którzy mają dość rezygnowania w lutym</span>
+<div class="hero-head"><span class="pill">Dla zapracowanych, którzy mają dość rezygnowania w lutym</span>
 <h1>Osiągaj wielkie cele małymi codziennymi nawykami.</h1>
-<p class="sub">Habit Journal zamienia jeden duży cel w kilka małych nawyków, które odhaczasz w mniej niż 30 sekund dziennie. Przestań zaczynać od nowa co styczeń. Zacznij kończyć.</p>
+<p class="sub">Habit Journal zamienia jeden duży cel w kilka małych nawyków, które odhaczasz w mniej niż 30 sekund dziennie. Przestań zaczynać od nowa co styczeń. Zacznij kończyć.</p></div>
+<div class="hero-row">
+<div class="hero-art tour" id="tour"><button type="button" class="tour-open" aria-haspopup="dialog"><img src="/media/tour-landscape-pl.jpg" alt="" width="1280" height="720"><span class="tour-play" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="#1F1235"/></svg></span><span class="tour-cap">Obejrzyj dwuminutowy film</span></button>
+</div>
+<div class="hero-text">
 <div class="formbox"><p class="t">Wkrótce otwieramy. Zapisz się na listę i wejdź jako jedna z pierwszych osób.</p><form class="wl" novalidate>
 <div class="fields">
 <div class="f name"><label for="fn-a">Imię</label><input id="fn-a" name="first_name" type="text" autocomplete="given-name" maxlength="60" required placeholder="Ola"></div>
@@ -93,14 +110,6 @@ dialog{border:0;border-radius:24px;padding:0;width:min(420px,calc(100vw - 32px))
 </form>
 <p class="done" hidden>Jesteś na liście. Napiszemy, gdy zwolni się miejsce.</p></div>
 </div>
-<div class="hero-art" aria-hidden="true"><div style="width:100%;max-width:400px;box-sizing:border-box;background:#FFF7F0;border-radius:24px;padding:22px;box-shadow:0 24px 60px rgba(31,18,53,.28)">
-<div style="font-size:12px;font-weight:700;letter-spacing:.1em;color:#C2300F">CEL</div>
-<div style="font-size:22px;line-height:28px;font-weight:800;letter-spacing:-.01em;margin-top:2px;color:#1F1235">Przebiec półmaraton</div>
-<div style="height:8px;border-radius:999px;background:#FFD3C7;margin:12px 0 4px;overflow:hidden"><div style="width:62%;height:100%;background:#FF5A36"></div></div>
-<div style="font-size:12px;color:#5E5470;font-weight:600">13 z 21 km długiego biegu</div>
-<div style="font-size:12px;font-weight:700;letter-spacing:.1em;color:#5E5470;margin:16px 0 8px">DZISIEJSZE MAŁE NAWYKI</div>
-<div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:#fff;border:1px solid #EADFD6;border-radius:12px"><span style="flex:none;width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;background:#FF5A36;border:2px solid #FF5A36"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1F1235" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span style="font-size:16px;line-height:22px;font-weight:600;color:#5E5470;text-decoration:line-through">Biegaj 20 minut</span></div><div style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:#fff;border:1px solid #EADFD6;border-radius:12px"><span style="flex:none;width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;background:#FF5A36;border:2px solid #FF5A36"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1F1235" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span style="font-size:16px;line-height:22px;font-weight:600;color:#5E5470;text-decoration:line-through">Rozciągaj się 5 minut</span></div><div style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:#fff;border:1px solid #EADFD6;border-radius:12px"><span style="flex:none;width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;background:#fff;border:2px solid #9A8FA6"></span><span style="font-size:16px;line-height:22px;font-weight:600;color:#1F1235;">W łóżku do 22:30</span></div></div>
-</div><div class="weekfloat"><div class="l">TEN TYDZIEŃ</div><div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;align-items:center;gap:4px"><span style="font-size:11px;font-weight:600;color:#5E5470">P</span><span style="width:26px;height:26px;border-radius:999px;background:#FF5A36;border:1px solid #FF5A36"></span></div><div style="display:flex;flex-direction:column;align-items:center;gap:4px"><span style="font-size:11px;font-weight:600;color:#5E5470">W</span><span style="width:26px;height:26px;border-radius:999px;background:#FF5A36;border:1px solid #FF5A36"></span></div><div style="display:flex;flex-direction:column;align-items:center;gap:4px"><span style="font-size:11px;font-weight:600;color:#5E5470">Ś</span><span style="width:26px;height:26px;border-radius:999px;background:#FFD3C7;border:1px solid #FFD3C7"></span></div><div style="display:flex;flex-direction:column;align-items:center;gap:4px"><span style="font-size:11px;font-weight:600;color:#5E5470">C</span><span style="width:26px;height:26px;border-radius:999px;background:#FF5A36;border:1px solid #FF5A36"></span></div><div style="display:flex;flex-direction:column;align-items:center;gap:4px"><span style="font-size:11px;font-weight:600;color:#5E5470">P</span><span style="width:26px;height:26px;border-radius:999px;background:#FF5A36;border:1px solid #FF5A36"></span></div><div style="display:flex;flex-direction:column;align-items:center;gap:4px"><span style="font-size:11px;font-weight:600;color:#5E5470">S</span><span style="width:26px;height:26px;border-radius:999px;background:#FFC233;border:1px solid #FFC233"></span></div><div style="display:flex;flex-direction:column;align-items:center;gap:4px"><span style="font-size:11px;font-weight:600;color:#5E5470">N</span><span style="width:26px;height:26px;border-radius:999px;background:#fff;border:1px solid #EADFD6"></span></div></div></div></div>
 </div></div></header>
 <main>
 <section class="cream"><div class="wrap"><p class="eyebrow ">Prawdziwy problem</p><h2>Nie masz problemu z motywacją. Masz problem z wtorkiem.</h2><p class="lead">W styczniu cel ekscytuje. W trzecim zabieganym tygodniu musi konkurować ze spotkaniami, dziećmi, wyjazdami i zmęczeniem. Duże cele nie przetrwają tego na samej sile woli. Przetrwają, gdy następny krok jest mały, oczywisty i zapisany.</p>
@@ -185,6 +194,23 @@ async function copy(){const b=document.getElementById("copy");try{await navigato
 document.getElementById("copy").addEventListener("click",copy);
 document.getElementById("close").addEventListener("click",()=>dlg.close());
 document.querySelectorAll("[data-join]").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();const f=document.querySelector("form.wl:not([hidden])");if(f){f.scrollIntoView({block:"center"});f.elements.first_name.focus({preventScroll:true});}}));
+</script>
+<dialog class="tourbox" id="tourbox" aria-label="Film pokazujący Habit Journal"><button type="button" class="tour-close" aria-label="Zamknij film">&times;</button><video controls playsinline preload="none"></video></dialog>
+<script>
+// Film otwiera się w okienku. Telefony trzymane pionowo dostają pionową wersję.
+(function(){
+  var box=document.getElementById('tourbox'),video=box.querySelector('video'),open=document.querySelector('.tour-open');
+  if(!open||!box.showModal)return;
+  open.addEventListener('click',function(){
+    var tall=window.innerWidth<700&&window.innerHeight>window.innerWidth,name=tall?'tour-vertical-pl':'tour-landscape-pl';
+    box.classList.toggle('tall',tall);
+    if(video.getAttribute('data-name')!==name){video.setAttribute('data-name',name);video.poster='/media/'+name+'.jpg';video.src='/media/'+name+'.mp4'}
+    box.showModal();var p=video.play();if(p&&p.catch)p.catch(function(){});
+  });
+  box.querySelector('.tour-close').addEventListener('click',function(){box.close()});
+  box.addEventListener('click',function(e){if(e.target===box)box.close()});
+  box.addEventListener('close',function(){video.pause()});
+})();
 </script>
 </body>
 </html>

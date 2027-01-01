@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011456';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011456';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011944';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011944';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202701011456';
+} from './logic.js?v=202701011944';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -1612,6 +1612,7 @@ function playFullScreen(video) {
 // A short guide to the app: the video tour and what each screen is for.
 function helpDialog() {
   const item = (title, text) => h('li', { class: 'help-item' }, h('span', { class: 'strong' }, title), h('span', { class: 'hint' }, text));
+  const tour = LANG === 'pl' ? 'tour-vertical-pl' : 'tour-vertical';   // the tour has a version for each language
   const close = () => dialog.close();
   const dialog = h('dialog', { class: 'help' },
     h('div', { class: 'stack-lg' },
@@ -1619,11 +1620,10 @@ function helpDialog() {
         h('h2', { class: 'card-title' }, t('How to use Habit Journal')),
         h('p', { class: 'hint' }, t('Watch the two-minute tour, or read the short version below.')),
       ),
-      playFullScreen(h('video', { class: 'help-video', controls: '', preload: 'none', poster: './media/tour-vertical.jpg', 'aria-label': t('Video tour of Habit Journal') },
-        h('source', { src: './media/tour-vertical.mp4', type: 'video/mp4' }),
+      playFullScreen(h('video', { class: 'help-video', controls: '', preload: 'none', poster: `./media/${tour}.jpg`, 'aria-label': t('Video tour of Habit Journal') },
+        h('source', { src: `./media/${tour}.mp4`, type: 'video/mp4' }),
       )),
       h('p', { class: 'hint', style: 'text-align: center' }, t('The video opens full screen when you press play.')),
-      LANG !== 'en' && h('p', { class: 'hint' }, t('The video is in English.')),
       h('ul', { class: 'help-list' },
         item(t('Goals'), t('Set where you want to be by the end of the year, then add a few small habits to each goal.')),
         item(t('Today'), t('Tick off your habits each day. Use + and − for habits you count. The menu beside a habit lets you skip a day, pause or edit it, and "Reorder" puts your habits in your own order.')),

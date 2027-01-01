@@ -99,6 +99,7 @@ percentages: you see yourself and group mates who share their progress. Only the
 ## Video tour and Help
 
 `media/` holds the tutorial video in two shapes (`tour-landscape.mp4`, `tour-vertical.mp4`) and their preview images.
+The Polish versions end in `-pl` and are used by the Polish welcome page and by Help when the app is in Polish.
 The welcome page hero is one centred column (headline, subheadline, video preview, waiting-list form). The preview has a play button; pressing it opens the video in a pop-up (phones held upright get the vertical file, everything else the landscape one).
 In the app, every page has a "Help" button in its header. It opens a short guide with the same video and one line about each screen.
 The video only starts loading when someone presses play, and it opens full screen when it starts.
