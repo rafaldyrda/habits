@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701010113';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701010113';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701010215';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701010215';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202701010113';
+} from './logic.js?v=202701010215';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -2441,9 +2441,10 @@ function inviteGroupNote() {
 const INVITE_MESSAGE = [
   t("I've started using Habit journal to keep up with my goals this year, and I'd like you to join me."),
   '',
-  t('• It takes under 30 seconds a day: you just tick off your habits.'),
-  t("• Miss a day and it doesn't wipe your progress. It just nudges you not to miss twice."),
-  t("• We can keep each other going. I'd only see how much of your plan you completed, never what your habits are."),
+  t('• Finally finish the goal you keep putting off, one small step a day.'),
+  t('• Build habits that stick, because you never have to rely on remembering.'),
+  t("• You won't be doing it alone. We'll keep each other going all year."),
+  t("• It's much harder to quit when friends are showing up next to you."),
   '',
   t("It's invite-only, and this link has my code:"),
 ].join('\n');
