@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011436';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011436';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011456';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011456';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202701011436';
+} from './logic.js?v=202701011456';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -2123,7 +2123,7 @@ function todayScreen() {
       h('div', { class: 'row between' },
         h('p', { class: 'label' }, t('{0} · Week {1}', dateLabel, isoWeek(day))),
         h('div', { class: 'daynav' },
-          helpButton(),
+          helpButton(LANG !== 'en'), // longer date lines need the room
           h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Previous day'), disabled: addDays(day, -1) < earliest, onclick: () => go(addDays(day, -1)) }, icon('prev', 22, 2)),
           h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Next day'), disabled: isToday, onclick: () => go(addDays(day, 1)) }, icon('next', 22, 2)),
         ),
