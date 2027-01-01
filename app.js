@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011123';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011123';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011428';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011428';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202701011123';
+} from './logic.js?v=202701011428';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -87,6 +87,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   prev: '<path d="M15 18l-6-6 6-6"/>',
   up: '<path d="M18 15l-6-6-6 6"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.5-1.2 1-1.2 1.9"/><path d="M12 16.9v.1"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   next: '<path d="M9 18l6-6-6-6"/>',
   more: '<circle cx="5" cy="12" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="19" cy="12" r="1.25"/>',
@@ -1584,6 +1585,37 @@ function reorderDialog() {
   dialog.showModal();
 }
 
+// A short guide to the app: the video tour and what each screen is for.
+function helpDialog() {
+  const item = (title, text) => h('li', { class: 'help-item' }, h('span', { class: 'strong' }, title), h('span', { class: 'hint' }, text));
+  const close = () => dialog.close();
+  const dialog = h('dialog', { class: 'help' },
+    h('div', { class: 'stack-lg' },
+      h('div', {},
+        h('h2', { class: 'card-title' }, t('How to use Habit Journal')),
+        h('p', { class: 'hint' }, t('Watch the two-minute tour, or read the short version below.')),
+      ),
+      h('video', { class: 'help-video', controls: '', preload: 'none', playsinline: '', poster: './media/tour-vertical.jpg', 'aria-label': t('Video tour of Habit Journal') },
+        h('source', { src: './media/tour-vertical.mp4', type: 'video/mp4' }),
+      ),
+      LANG !== 'en' && h('p', { class: 'hint' }, t('The video is in English.')),
+      h('ul', { class: 'help-list' },
+        item(t('Goals'), t('Set where you want to be by the end of the year, then add a few small habits to each goal.')),
+        item(t('Today'), t('Tick off your habits each day. Use + and − for habits you count. The menu beside a habit lets you skip a day, pause or edit it, and "Reorder" puts your habits in your own order.')),
+        item(t('Calendar'), t('See your kept days for the month or the year, and do a five-minute review each week.')),
+        item(t('Group'), t('Join friends, keep a group streak, cheer each other on and start group challenges. Your group sees how much of your plan you did, never what your habits are.')),
+        item(t('Profile'), t('Switch on a daily reminder, add the app to your Home Screen, change the language and invite friends.')),
+      ),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn primary', type: 'button', onclick: close }, t('Got it')),
+      ),
+    ),
+  );
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 function habitMenu(habit, day) {
   const key = ymd(day);
   const isSkipped = skipSet(habit.id).has(key);
@@ -2066,6 +2098,7 @@ function todayScreen() {
       h('div', { class: 'row between' },
         h('p', { class: 'label' }, t('{0} · Week {1}', dateLabel, isoWeek(day))),
         h('div', { class: 'daynav' },
+          h('button', { class: 'navbtn help-btn', type: 'button', onclick: helpDialog }, icon('help', 20, 2), t('Help')),
           h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Previous day'), disabled: addDays(day, -1) < earliest, onclick: () => go(addDays(day, -1)) }, icon('prev', 22, 2)),
           h('button', { class: 'navbtn', type: 'button', 'aria-label': t('Next day'), disabled: isToday, onclick: () => go(addDays(day, 1)) }, icon('next', 22, 2)),
         ),
@@ -2870,6 +2903,13 @@ function profileScreen() {
     h('div', {},
       h('p', { class: 'label' }, t('Your account')),
       h('h1', { class: 'title' }, t('Profile')),
+    ),
+    h('section', { class: 'card row between', style: 'gap: 12px' },
+      h('div', { class: 'grow' },
+        h('h2', { class: 'card-title' }, t('New here?')),
+        h('p', { class: 'hint' }, t('Watch the tour and see what each screen is for.')),
+      ),
+      h('button', { class: 'btn secondary', type: 'button', onclick: helpDialog }, icon('help', 18, 2), t('Help')),
     ),
     h('section', { class: 'card' },
       h('div', { class: 'row', style: 'gap: 16px' },

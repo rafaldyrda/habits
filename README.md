@@ -95,3 +95,10 @@ Habits that have not been placed yet come after the placed ones, oldest first.
 Beside each name on the Group page the app shows how many habits that person has today, for example
 "Maya (3 habits today)". The number comes from `group_habit_counts`, which follows the same rule as the
 percentages: you see yourself and group mates who share their progress. Only the number is shared, never the habits.
+
+## Video tour and Help
+
+`media/` holds the tutorial video in two shapes (`tour-landscape.mp4`, `tour-vertical.mp4`) and their preview images.
+The welcome page shows it in the "Watch the tour" section (wide screens get the landscape file, phones the vertical one).
+In the app, "Help" on Today and on Profile opens a short guide with the same video and one line about each screen.
+The video only starts loading when someone presses play.
