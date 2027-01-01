@@ -54,9 +54,9 @@ h3{font-size:21px;line-height:28px;font-weight:800;letter-spacing:-.01em}
 .wl.dark label{color:#fff}.wl.dark input{background:var(--plum2);border-color:#4B3A69;color:#fff}.wl.dark input::placeholder{color:#B9AECB}.wl.dark .note{color:#B9AECB}.wl.dark .err{color:#FFB4AB}.wl.dark input:focus-visible,.wl.dark button:focus-visible{outline-color:#fff}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .done{font-size:17px;font-weight:800;padding:6px 0}
-.hero-head{margin-top:64px}.hero-head h1{max-width:none}.hero-head+.hero-row{margin-top:40px;align-items:flex-start}.hero-row .sub{margin-top:0}
-.hero-art.tour{width:46%;max-width:560px}
-@media (min-width:701px){.hero-row .wl .fields{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.hero-row .wl .fields button{grid-column:1/-1}}
+.hero-head{margin-top:64px;text-align:center}.hero-head h1{max-width:none}.hero-head .sub{margin:22px auto 0;max-width:720px}
+.hero-head+.hero-row{margin-top:40px;flex-direction:column;align-items:center;gap:40px}
+.hero-art.tour{width:100%;max-width:760px;margin:0}.hero-row .hero-text{flex:none;width:100%;max-width:640px}.hero-row .formbox{margin-top:0}
 .tour-open{position:relative;display:block;width:100%;padding:0;border:0;border-radius:20px;overflow:hidden;background:#160c28;cursor:pointer;box-shadow:0 24px 60px rgba(31,18,53,.35);font:inherit;color:#fff;text-align:left}
 .tour-open img{display:block;width:100%;height:auto}
 .tour-play{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;background:var(--amber);display:flex;align-items:center;justify-content:center;box-shadow:0 10px 30px rgba(0,0,0,.4);transition:transform .15s}
@@ -66,7 +66,6 @@ dialog.tourbox{width:fit-content;max-width:none;margin:auto;background:#160c28;b
 dialog.tourbox video{display:block;border-radius:18px;background:#160c28;width:min(1100px,calc(100vw - 32px));height:auto;max-height:calc(100vh - 96px)}
 dialog.tourbox.tall video{width:auto;height:min(calc(100vh - 96px),calc((100vw - 32px) * 16 / 9));aspect-ratio:9/16}
 .tour-close{position:absolute;right:0;top:-46px;width:40px;height:40px;border:0;border-radius:50%;background:#fff;color:#1F1235;font-size:24px;line-height:1;font-weight:700;cursor:pointer}
-@media (max-width:1040px){.hero-art.tour{width:auto;max-width:560px}}
 @media (max-width:700px){.hero-head{margin-top:36px}.hero-head+.hero-row{margin-top:24px}}
 .cream{background:var(--cream)}.dark{background:var(--ink);color:#fff}.dark .lead{color:#D9D0E6}
 .num{font-size:15px;font-weight:800;color:var(--br7);margin-bottom:8px}
@@ -93,9 +92,12 @@ dialog{border:0;border-radius:24px;padding:0;width:min(420px,calc(100vw - 32px))
 <header class="hero"><div class="wrap">
 <nav class="nav" aria-label="Main"><a class="brand" href="./"><svg role="img" aria-label="Habit Journal logo" width="40" height="40" viewBox="0 0 512 512" style="flex:none;display:block"><rect width="512" height="512" rx="112" fill="#1F1235"/><path d="M266.5 106.4 A150 150 0 0 1 321.8 121.2" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M339.9 131.6 A150 150 0 0 1 380.4 172.1" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M390.8 190.2 A150 150 0 0 1 405.6 245.5" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M405.6 266.5 A150 150 0 0 1 390.8 321.8" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M380.4 339.9 A150 150 0 0 1 339.9 380.4" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M321.8 390.8 A150 150 0 0 1 266.5 405.6" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M245.5 405.6 A150 150 0 0 1 190.2 390.8" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M172.1 380.4 A150 150 0 0 1 131.6 339.9" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M121.2 321.8 A150 150 0 0 1 106.4 266.5" stroke="#FFFFFF" stroke-width="46" fill="none"/><path d="M106.4 245.5 A150 150 0 0 1 121.2 190.2" stroke="#FF8A70" stroke-width="46" fill="none"/><path d="M131.6 172.1 A150 150 0 0 1 172.1 131.6" stroke="#FF8A70" stroke-width="46" fill="none"/><path d="M190.2 121.2 A150 150 0 0 1 245.5 106.4" stroke="#FF8A70" stroke-width="46" fill="none"/><polygon points="256.0,178.0 274.8,230.1 330.2,231.9 286.4,265.9 301.8,319.1 256.0,288.0 210.2,319.1 225.6,265.9 181.8,231.9 237.2,230.1" fill="#FFC233"/></svg><span>Habit Journal</span></a><span><a class="signin" href="pl/" lang="pl" hreflang="pl" style="margin-right:18px">Polski</a><a class="signin" href="../">Sign in</a></span></nav>
 <div class="hero-head"><span class="pill">For busy people who are done quitting by February</span>
-<h1>Accomplish Your Big Goals with Small Daily Habits.</h1></div>
-<div class="hero-row"><div class="hero-text">
-<p class="sub">Habit Journal turns one big goal into a few small habits you check off in under 30 seconds a day. Stop restarting every January. Start finishing.</p>
+<h1>Accomplish Your Big Goals with Small Daily Habits.</h1>
+<p class="sub">Habit Journal turns one big goal into a few small habits you check off in under 30 seconds a day. Stop restarting every January. Start finishing.</p></div>
+<div class="hero-row">
+<div class="hero-art tour" id="tour"><button type="button" class="tour-open" aria-haspopup="dialog"><img src="/media/tour-landscape.jpg" alt="" width="1280" height="720"><span class="tour-play" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="#1F1235"/></svg></span><span class="tour-cap">Watch the two-minute tour</span></button>
+</div>
+<div class="hero-text">
 <div class="formbox"><p class="t">Opening soon. Get on the list and be first in.</p><form class="wl" novalidate>
 <div class="fields">
 <div class="f name"><label for="fn-a">First name</label><input id="fn-a" name="first_name" type="text" autocomplete="given-name" maxlength="60" required placeholder="Alex"></div>
@@ -107,8 +109,6 @@ dialog{border:0;border-radius:24px;padding:0;width:min(420px,calc(100vw - 32px))
 <p class="note">No spam. One email when your spot opens. Unsubscribe any time.</p>
 </form>
 <p class="done" hidden>You're on the list. We'll email you when your spot opens.</p></div>
-</div>
-<div class="hero-art tour" id="tour"><button type="button" class="tour-open" aria-haspopup="dialog"><img src="/media/tour-landscape.jpg" alt="" width="1280" height="720"><span class="tour-play" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="#1F1235"/></svg></span><span class="tour-cap">Watch the two-minute tour</span></button>
 </div>
 </div></div></header>
 <main>
