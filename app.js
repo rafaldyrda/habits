@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701021323';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701021323';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701021355';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701021355';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202701021323';
+} from './logic.js?v=202701021355';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -703,6 +703,8 @@ function finishLine(challenge) {
 
 // Challenge days that have come round so far, today included.
 function challengeDaysSoFar(challenge) {
+  // A "times a week" challenge is counted against its whole total.
+  if (challenge.times_per_week != null) return challenge.total_days;
   const now = today();
   const last = parseYmd(challenge.end_day) < now ? parseYmd(challenge.end_day) : now;
   let count = 0;
@@ -715,6 +717,7 @@ function challengeDate(key) {
 }
 
 function challengeDaysLabel(challenge) {
+  if (challenge.times_per_week != null) return challenge.times_per_week === 1 ? t('once a week') : t('{0} times a week', challenge.times_per_week);
   if (challenge.days.length === 7) return t('every day');
   if (challenge.days.length === 5 && !challenge.days.includes(0) && !challenge.days.includes(6)) return t('weekdays');
   return challenge.days.slice().sort().map((day) => DAY_NAMES[day].slice(0, 3)).join(', ');
@@ -775,36 +778,163 @@ function challengeLengthFields(start, lengthDays, endDay) {
   };
 }
 
+// The habit part of a challenge form. It offers the same choices as a habit of your own:
+// build or quit, a "when" or an "instead", done-or-not or a number, and set days or times a week.
+function challengeHabitFields(challenge) {
+  const isQuit = !!challenge && challenge.kind === 'quit';
+  const hasTarget = !!challenge && challenge.target_count != null;
+  const weekly = !!challenge && challenge.times_per_week != null;
+  const days = challenge && !weekly ? challenge.days : [0, 1, 2, 3, 4, 5, 6];
+  const title = h('input', { class: 'input', name: 'habit', required: true, maxlength: 120, value: challenge ? challenge.habit_title : '', placeholder: isQuit ? t('No phone in bed') : t('Read 10 pages') });
+  const cueField = field(t('When will you do it?'), h('input', { class: 'input', name: 'cue', maxlength: 120, value: challenge && challenge.cue ? challenge.cue : '', placeholder: t('After morning coffee') }));
+  const replacementField = field(t('What will you do instead?'), h('input', { class: 'input', name: 'replacement', maxlength: 120, value: challenge && challenge.replacement ? challenge.replacement : '', placeholder: t('Read 5 pages') }));
+  const targetRow = h('div', { class: 'row' },
+    h('div', { class: 'grow' }, field(t('Daily target'), h('input', { class: 'input', name: 'target', type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: hasTarget ? num(challenge.target_count) : '', placeholder: '8' }))),
+    h('div', { class: 'grow' }, field(t('Unit'), h('input', { class: 'input', name: 'unit', maxlength: 20, value: challenge && challenge.unit ? challenge.unit : '', placeholder: 'glasses' }))),
+  );
+  const daysField = h('div', { class: 'field' },
+    h('span', { class: 'legend' }, t('Days')),
+    h('div', { class: 'days', role: 'group', 'aria-label': t('Days of the week') },
+      WEEK_ORDER.map((day) => h('label', {},
+        h('input', { type: 'checkbox', name: 'days', value: day, checked: days.includes(day), 'aria-label': DAY_NAMES[day] }),
+        DAY_LETTERS[day],
+      )),
+    ),
+  );
+  const timesField = field(t('Times a week'), h('input', { class: 'input', name: 'times', type: 'number', min: '1', max: '7', step: '1', inputmode: 'numeric', value: weekly ? challenge.times_per_week : 3 }), t('Any days count. The week runs Monday to Sunday.'));
+  const frequencyDays = h('input', { type: 'radio', name: 'frequency', value: 'days', checked: !weekly, onchange: () => setFrequency('days') });
+  const frequencyWeekly = h('input', { type: 'radio', name: 'frequency', value: 'weekly', checked: weekly, onchange: () => setFrequency('weekly') });
+  function setFrequency(value) {
+    frequencyDays.checked = value === 'days';
+    frequencyWeekly.checked = value === 'weekly';
+    daysField.hidden = value === 'weekly';
+    timesField.hidden = value !== 'weekly';
+  }
+  const frequencyField = h('div', { class: 'field' },
+    h('span', { class: 'legend' }, t('How often?')),
+    h('div', { class: 'choice', role: 'radiogroup', 'aria-label': t('How often?') },
+      h('label', {}, frequencyDays, t('On set days')),
+      h('label', {}, frequencyWeekly, t('Times a week')),
+    ),
+  );
+  const measureYes = h('input', { type: 'radio', name: 'measure', value: 'yesno', checked: !hasTarget, onchange: () => { targetRow.hidden = true; } });
+  const measureNumber = h('input', { type: 'radio', name: 'measure', value: 'number', checked: hasTarget, onchange: () => { targetRow.hidden = false; } });
+  const measureField = h('div', { class: 'field' },
+    h('span', { class: 'legend' }, t('How do you measure it?')),
+    h('div', { class: 'choice', role: 'radiogroup', 'aria-label': t('How do you measure it?') },
+      h('label', {}, measureYes, t('Done or not')),
+      h('label', {}, measureNumber, t('A number')),
+    ),
+    h('p', { class: 'hint' }, t('With a number, a day counts once the daily amount is reached.')),
+  );
+  const kindBuild = h('input', { type: 'radio', name: 'kind', value: 'build', checked: !isQuit, onchange: () => setKind('build') });
+  const kindQuit = h('input', { type: 'radio', name: 'kind', value: 'quit', checked: isQuit, onchange: () => setKind('quit') });
+  // Show the questions that fit the kind of habit. Quit habits are confirmed day by day, so they keep set days.
+  function setKind(kind) {
+    const quit = kind === 'quit';
+    kindBuild.checked = !quit;
+    kindQuit.checked = quit;
+    cueField.hidden = quit;
+    replacementField.hidden = !quit;
+    title.placeholder = quit ? t('No phone in bed') : t('Read 10 pages');
+    frequencyField.hidden = quit;
+    measureField.hidden = quit;
+    if (quit) setFrequency('days');
+    targetRow.hidden = quit || !measureNumber.checked;
+  }
+  const kindField = h('div', { class: 'field' },
+    h('span', { class: 'legend' }, t('What kind of habit?')),
+    h('div', { class: 'choice', role: 'radiogroup', 'aria-label': t('What kind of habit?') },
+      h('label', {}, kindBuild, t('Build')),
+      h('label', {}, kindQuit, t('Quit')),
+    ),
+  );
+  setFrequency(weekly ? 'weekly' : 'days');
+  setKind(isQuit ? 'quit' : 'build');
+  return {
+    title,
+    // Fills the form from one of the ready-made ideas.
+    fill(text) { title.value = text; },
+    fields: [
+      kindField,
+      field(t('The one habit everyone does'), title, t('Keep it small enough for a busy day.')),
+      cueField,
+      replacementField,
+      measureField,
+      targetRow,
+      frequencyField,
+      daysField,
+      timesField,
+    ],
+    // What to send: the habit's settings, or { error } when something is missing.
+    read(data) {
+      const quit = data.get('kind') === 'quit';
+      const isWeekly = !quit && data.get('frequency') === 'weekly';
+      const picked = isWeekly ? [0, 1, 2, 3, 4, 5, 6] : data.getAll('days').map(Number);
+      if (!picked.length) return { error: new Error(t('Pick at least one day.')) };
+      const times = parseInt(data.get('times'), 10);
+      if (isWeekly && !(times >= 1 && times <= 7)) return { error: new Error(t('Times a week must be between 1 and 7.')) };
+      const wantsNumber = !quit && data.get('measure') === 'number';
+      const target = parseFloat(data.get('target'));
+      if (wantsNumber && !(target > 0)) return { error: new Error(t('Type a daily target above 0, or choose "Done or not".')) };
+      return {
+        habit: {
+          title: data.get('habit').trim(),
+          kind: quit ? 'quit' : 'build',
+          cue: quit ? null : data.get('cue').trim() || null,
+          replacement: quit ? data.get('replacement').trim() || null : null,
+          days: picked,
+          times_per_week: isWeekly ? times : null,
+          target_count: wantsNumber ? target : null,
+          unit: wantsNumber ? data.get('unit').trim() || null : null,
+        },
+      };
+    },
+  };
+}
+
+// A short line about what the challenge asks for: "8 glasses · every day", "3 times a week", "quit · weekdays".
+function challengePlanLabel(challenge) {
+  const parts = [];
+  if (challenge.kind === 'quit') parts.push(t('quit'));
+  if (challenge.target_count != null) parts.push(`${num(challenge.target_count)}${challenge.unit ? ` ${challenge.unit}` : ''}`);
+  parts.push(challengeDaysLabel(challenge));
+  return parts.join(' · ');
+}
+
+// A "times a week" challenge counts times, the others count days.
+function challengeCount(challenge, done, total) {
+  return challenge.times_per_week != null ? t('{0} of {1} times', done, total) : t('{0} of {1} days', done, total);
+}
+
 function startChallengeDialog(group) {
   const now = today();
   const nextMonday = addDays(mondayOf(now), 7);
   const name = h('input', { class: 'input', name: 'name', required: true, maxlength: 60, placeholder: t('30 days of reading') });
-  const habit = h('input', { class: 'input', name: 'habit', required: true, maxlength: 120, placeholder: t('Read 10 pages') });
+  const habit = challengeHabitFields(null);
   const start = h('input', { class: 'input', type: 'date', name: 'start', required: true, min: ymd(now), max: ymd(addDays(now, 60)), value: ymd(nextMonday) });
   const length = challengeLengthFields(start, 30, null);
   openDialog(
     t('Start a group challenge'),
     () => h('div', { class: 'stack' },
       h('div', { class: 'chips' }, CHALLENGE_IDEAS.map(([ideaName, ideaHabit]) => h('button', {
-        class: 'chip', type: 'button', onclick: () => { name.value = ideaName; habit.value = ideaHabit; },
+        class: 'chip', type: 'button', onclick: () => { name.value = ideaName; habit.fill(ideaHabit); },
       }, ideaName))),
       field(t('Challenge name'), name),
-      field(t('The one habit everyone does'), habit, t('Keep it small enough for a busy day.')),
+      ...habit.fields,
       field(t('Starts'), start),
       ...length.fields,
-      field(t('Which days'), h('select', { class: 'input', name: 'days' },
-        h('option', { value: 'all' }, t('Every day')),
-        h('option', { value: 'weekdays' }, t('Monday to Friday')))),
-      h('p', { class: 'hint' }, t('Everyone in "{0}" is told about it and can choose to join. People who join see each other\'s daily tick for this one habit. Nothing else is shared.', group.name)),
+      h('p', { class: 'hint' }, t('Everyone in "{0}" is told about it and can choose to join. People who join get this habit on their own list and see each other\'s daily tick for it. Nothing else is shared.', group.name)),
     ),
     async (data) => {
       const chosen = length.read();
       if (chosen.error) return chosen;
-      const result = await sb.rpc('start_challenge', {
+      const plan = habit.read(data);
+      if (plan.error) return plan;
+      const result = await sb.rpc('start_challenge_with', {
         p_group: group.id,
         p_name: data.get('name'),
-        p_habit: data.get('habit'),
-        p_days: data.get('days') === 'weekdays' ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6],
+        p_habit: plan.habit,
         p_length: chosen.days,
         p_start: data.get('start'),
         p_today: ymd(today()),
@@ -832,34 +962,32 @@ function deleteChallengeAction(challenge) {
 function editChallengeDialog(challenge) {
   const now = today();
   const upcoming = challenge.status === 'upcoming';
-  const weekdays = challenge.days.length === 5 && !challenge.days.includes(0) && !challenge.days.includes(6);
   const start = h('input', { class: 'input', type: 'date', name: 'start', required: true, min: ymd(now), max: ymd(addDays(now, 60)), value: challenge.start_day });
   const length = challengeLengthFields(start, challenge.length_days, challenge.end_day);
+  const habit = challengeHabitFields(challenge);
   openDialog(
     t('Edit group challenge'),
     () => h('div', { class: 'stack' },
       field(t('Challenge name'), h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: challenge.name })),
-      field(t('The one habit everyone does'), h('input', { class: 'input', name: 'habit', required: true, maxlength: 120, value: challenge.habit_title })),
+      ...(upcoming ? habit.fields : [field(t('The one habit everyone does'), habit.title)]),
       upcoming && field(t('Starts'), start),
       ...(upcoming ? length.fields : []),
-      upcoming && field(t('Which days'), h('select', { class: 'input', name: 'days' },
-        h('option', { value: 'all', selected: !weekdays }, t('Every day')),
-        h('option', { value: 'weekdays', selected: weekdays }, t('Monday to Friday')))),
       h('p', { class: 'hint' }, upcoming
         ? t('Everyone who joined gets the change on their own list.')
-        : t('The dates and days cannot change once a challenge has started. Everyone who joined sees the new name.')),
+        : t('Once a challenge has started, only its name and the habit\'s name can change. Everyone who joined sees the new name.')),
     ),
     async (data) => {
       const chosen = upcoming ? length.read() : { days: challenge.length_days };
       if (chosen.error) return chosen;
-      const result = await sb.rpc('update_challenge', {
-      p_challenge: challenge.id,
-      p_name: data.get('name'),
-      p_habit: data.get('habit'),
-      p_days: upcoming ? (data.get('days') === 'weekdays' ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6]) : challenge.days,
-      p_length: chosen.days,
-      p_start: upcoming ? data.get('start') : challenge.start_day,
-      p_today: ymd(today()),
+      const plan = upcoming ? habit.read(data) : { habit: { title: data.get('habit').trim() } };
+      if (plan.error) return plan;
+      const result = await sb.rpc('update_challenge_with', {
+        p_challenge: challenge.id,
+        p_name: data.get('name'),
+        p_habit: plan.habit,
+        p_length: chosen.days,
+        p_start: upcoming ? data.get('start') : challenge.start_day,
+        p_today: ymd(today()),
       });
       if (!result.error) toast(t('Challenge saved.'));
       return result;
@@ -920,7 +1048,7 @@ function challengeCard(group, challenge) {
       h('p', { class: 'small muted' }, t('Started by {0}', nameOf(challenge.created_by)), ' · ', upcoming ? t('begins {0}', challengeDate(challenge.start_day)) : t('began {0}', challengeDate(challenge.start_day))),
       h('div', { class: 'challenge-habit' },
         h('span', { class: 'strong' }, challenge.habit_title),
-        h('span', { class: 'hint' }, t('{0}, for {1} days', challengeDaysLabel(challenge), challenge.length_days)),
+        h('span', { class: 'hint' }, t('{0}, for {1} days', challengePlanLabel(challenge), challenge.length_days)),
       ),
       h('p', { class: 'small muted' }, whoIsIn),
       h('p', { class: 'hint' }, upcoming ? t('If you join, the habit appears on your Today list from the start day. The others in the challenge see whether you ticked it each day. Your other habits stay private.') : t('If you join, the habit is added to your Today list. The others in the challenge see whether you ticked it each day. Your other habits stay private.')),
@@ -940,7 +1068,7 @@ function challengeCard(group, challenge) {
   return h('div', { class: 'challenge' },
     h('div', { class: 'row between' }, kicker(t('Group challenge')), manage),
     h('h3', { class: 'card-title' }, challenge.name),
-    h('p', { class: 'small muted' }, `${challenge.habit_title} · ${challengeDaysLabel(challenge)}`),
+    h('p', { class: 'small muted' }, `${challenge.habit_title} · ${challengePlanLabel(challenge)}`),
     upcoming && h('p', { class: 'small strong' }, t('Starts {0}', challengeDate(challenge.start_day))),
     !upcoming && h('div', { class: 'challenge-bar', role: 'img', 'aria-label': t('Day {0} of {1}', challenge.day_number, challenge.length_days) },
       h('span', { style: `width: ${Math.round((challenge.day_number / challenge.length_days) * 100)}%` })),
@@ -950,7 +1078,7 @@ function challengeCard(group, challenge) {
     ),
     !upcoming && h('p', { class: 'small strong' }, t('{0} of {1} done today', doneToday, challenge.members.length)),
     upcoming && h('p', { class: 'small muted' }, whoIsIn),
-    !upcoming && h('p', { class: 'hint' }, t('The squares show each person\'s last 7 challenge days.')),
+    !upcoming && h('p', { class: 'hint' }, challenge.times_per_week != null ? t('The squares show each person\'s last 7 days. A tick means done today, or done for the week.') : t('The squares show each person\'s last 7 challenge days.')),
     !upcoming && ordered.map((member) => {
       const name = nameOf(member.user_id);
       const isMe = member.user_id === me;
@@ -960,14 +1088,14 @@ function challengeCard(group, challenge) {
           avatar(member.user_id, name, 32),
           h('span', { class: 'grow' },
             h('span', { class: 'strong' }, name),
-            h('span', { class: 'hint' }, t('{0} of {1} days', member.days_done, soFar), !member.today_done && !isMe ? ` · ${t('not yet today')}` : ''),
+            h('span', { class: 'hint' }, challengeCount(challenge, member.days_done, soFar), !member.today_done && !isMe && challenge.times_per_week == null ? ` · ${t('not yet today')}` : ''),
           ),
           h('span', { class: `tick${member.today_done ? ' on' : ''}`, role: 'img', 'aria-label': member.today_done ? t('Done today') : t('Not done yet today') }, member.today_done && icon('check', 14, 3)),
         ),
         h('div', { class: 'row between' },
           h('span', { class: 'row', style: 'gap: 8px' },
             h('span', { class: 'dots', role: 'img', 'aria-label': t('{0} of the last {1} days done', (member.last7 || []).filter((state7) => state7 === 'd').length, (member.last7 || []).length) },
-              (member.last7 || []).map((state7) => h('span', { class: state7 === 'd' ? 'd' : state7 === 't' ? 't' : 'm' }))),
+              (member.last7 || []).map((state7) => h('span', { class: state7 === 'd' ? 'd' : state7 === 't' ? 't' : state7 === 'r' ? 'r' : 'm' }))),
           ),
           !isMe && h('button', {
             class: 'btn secondary small', type: 'button', disabled: cheered,
@@ -978,7 +1106,7 @@ function challengeCard(group, challenge) {
       );
     }),
     h('div', { class: 'row between small' },
-      h('span', { class: 'muted' }, t('Finish line: {0} of {1} days', finishLine(challenge), challenge.total_days)),
+      h('span', { class: 'muted' }, t('Finish line: {0}', challengeCount(challenge, finishLine(challenge), challenge.total_days))),
       h('button', {
         class: 'btn ghost small', type: 'button',
         onclick: async () => {
@@ -994,6 +1122,7 @@ function challengeCard(group, challenge) {
 function challengeFinish(challenge, nameOf, kicker) {
   const me = state.user.id;
   const line = finishLine(challenge);
+  const weekly = challenge.times_per_week != null;
   const members = [...challenge.members].sort((x, y) => y.days_done - x.days_done);
   const finished = members.filter((member) => member.days_done >= line).length;
   const totalDone = members.reduce((sum, member) => sum + member.days_done, 0);
@@ -1011,7 +1140,7 @@ function challengeFinish(challenge, nameOf, kicker) {
   return h('div', { class: 'challenge' },
     kicker(t('Group challenge complete')),
     h('h3', { class: 'card-title' }, challenge.name),
-    h('div', { class: 'statrow' }, stat(t('{0} of {1}', finished, members.length), t('finished')), stat(`${share}%`, t('of days done')), stat(String(totalDone), t('days in total'))),
+    h('div', { class: 'statrow' }, stat(t('{0} of {1}', finished, members.length), t('finished')), stat(`${share}%`, weekly ? t('of the target done') : t('of days done')), stat(String(totalDone), weekly ? t('times in total') : t('days in total'))),
     members.map((member) => {
       const name = nameOf(member.user_id);
       const made = member.days_done >= line;
@@ -1020,9 +1149,9 @@ function challengeFinish(challenge, nameOf, kicker) {
           avatar(member.user_id, name, 32),
           h('span', { class: 'grow' },
             h('span', { class: 'strong' }, name),
-            h('span', { class: 'hint' }, t('{0} of {1} days', member.days_done, challenge.total_days)),
+            h('span', { class: 'hint' }, challengeCount(challenge, member.days_done, challenge.total_days)),
           ),
-          h('span', { class: `badge ${made ? 'dark' : 'neutral'}` }, made ? t('Finished') : `${member.days_done} ${tn(member.days_done, 'day')}`),
+          h('span', { class: `badge ${made ? 'dark' : 'neutral'}` }, made ? t('Finished') : weekly ? t('{0} times', member.days_done) : `${member.days_done} ${tn(member.days_done, 'day')}`),
         ),
       );
     }),

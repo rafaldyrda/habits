@@ -530,6 +530,7 @@ dialog .actions .left { margin-right: auto; }
 .challenge .dots span { width: 14px; height: 14px; border-radius: 4px; background: var(--missed); }
 .challenge .dots .d { background: var(--brand-500); }
 .challenge .dots .t { background: var(--slate-100); }
+.challenge .dots .r { background: transparent; border: 1px dashed var(--slate-100); }
 .badge.dark { background: var(--ink); color: #fff; }
 .challenge .label { white-space: nowrap; margin: 0; }
 .challenge .btn { white-space: nowrap; flex: none; }

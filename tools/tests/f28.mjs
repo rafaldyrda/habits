@@ -16,7 +16,7 @@ if (mode === 'invite') board = [{ ...ch, start_day: dayAgo(-3), end_day: dayAgo(
 if (mode === 'ended') board = [{ ...ch, start_day: dayAgo(31), end_day: dayAgo(2), status: 'ended', day_number: 30, members: [m('u2', 30, false, []), m('me', 28, false, []), m('u3', 26, false, []), m('u4', 20, false, [])] }];
 if (mode === 'none') board = [];
 if (mode === 'soon') { board = [{ ...ch, start_day: dayAgo(-3), end_day: dayAgo(-32), status: 'upcoming', day_number: 0, members: [{ user_id: 'u2', days_done: 0, today_done: false, last7: [] }, { user_id: 'me', days_done: 0, today_done: false, last7: [] }] }]; fx.habits[1].start_date = dayAgo(-3); }
-const t = await setup(fx, { group_progress: [], group_streaks: [], my_referrals: [], my_invite_code: 'X', challenge_board: board, start_challenge: 'c9c9c9c9-0000-0000-0000-000000000009' });
+const t = await setup(fx, { group_progress: [], group_streaks: [], my_referrals: [], my_invite_code: 'X', challenge_board: board, start_challenge_with: 'c9c9c9c9-0000-0000-0000-000000000009' });
 globalThis.__sb.functions = { invoke: async (name, o) => { t.calls.push(['invoke', name, o.body]); return { data: { sent: 1 }, error: null }; } };
 localStorage.setItem('installAsked', '1');
 const btn = (root, re) => [...root.querySelectorAll('button')].find((b) => re.test(b.textContent));
@@ -31,6 +31,6 @@ if (mode === 'none') {
   btn(t.app, /Start a group challenge/).click(); await t.tick(); const d = t.doc.querySelector('dialog[open]');
   console.log('  dialog:', t.text(d).slice(0, 420));
   btn(d, /Daily walk/).click(); await t.submit(d);
-  console.log('  start:', JSON.stringify(t.calls.filter((c) => c[1] === 'start_challenge' || c[0] === 'invoke')), '|', t.doc.getElementById('toast').textContent);
+  console.log('  start:', JSON.stringify(t.calls.filter((c) => c[1] === 'start_challenge_with' || c[0] === 'invoke')), '|', t.doc.getElementById('toast').textContent);
 }
 console.log('ERRORS:', t.errors.length ? t.errors : 'none');

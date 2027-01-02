@@ -80,6 +80,7 @@ People can switch on one daily notification on Profile. It is sent only when hab
 ## Group challenges
 
 - A challenge is one shared habit that a group does for 7, 14, 21, 30 or 66 days, or until an end date the starter picks (3 days to two years, `0023` and `0024`). Anyone in the group can start one.
+- The challenge habit has the same choices as a habit of your own (`0025`): build or quit, a "when" or an "instead", done-or-not or a daily number, and set weekdays or so many times a week. Everyone who joins gets a copy with those settings. A "times a week" challenge counts times instead of days, and a week never counts for more than its target. The app calls `start_challenge_with` and `update_challenge_with`; the older `start_challenge` and `update_challenge` stay for copies of the app that have not refreshed yet.
 - Joining adds the habit to the person's own list. Only people who joined see each other's daily ticks for that habit.
 - The tables (`challenges`, `challenge_members`) are closed. Everything goes through database functions: `start_challenge`, `join_challenge`, `leave_challenge`, `close_challenge` and `challenge_board`.
 - Added by `supabase/migrations/0019_challenges.sql`. The `reminders` service sends the "new challenge" notification.
