@@ -685,4 +685,8 @@ const PL = {
  "Join friends, keep a group streak, cheer each other on and start group challenges. Your group sees how much of your plan you did, never what your habits are.": "Dołącz do znajomych, utrzymujcie serię grupy, dopingujcie się i zaczynajcie wyzwania grupowe. Grupa widzi, ile planu udało Ci się zrobić, ale nigdy nie widzi, jakie masz nawyki.",
  "Switch on a daily reminder, add the app to your Home Screen, change the language and invite friends.": "Włącz codzienne przypomnienie, dodaj aplikację do ekranu początkowego, zmień język i zaproś znajomych.",
  "The video opens full screen when you press play.": "Po naciśnięciu odtwarzania film otwiera się na pełnym ekranie.",
+ "Until a date I pick": "Do wybranej daty",
+ "Ends": "Koniec",
+ "That makes it {0} long.": "Wyzwanie potrwa {0}.",
+ "Pick an end date that makes the challenge {0} to {1} days long.": "Wybierz datę końca tak, żeby wyzwanie trwało od {0} do {1} dni.",
 };

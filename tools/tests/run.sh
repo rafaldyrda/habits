@@ -4,7 +4,7 @@
 cd "$(dirname "$0")" || exit 1
 cp ../../app.js ../../logic.js ../../config.js ../../i18n.js . || exit 1
 fail=0
-for n in $(seq 1 32); do
+for n in $(seq 1 33); do
   extra="X=1"
   case $n in
     4)  extra="FAKE_NOW=2027-01-03T10:00:00" ;;

@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701011944';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701011944';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701021312';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701021312';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202701011944';
+} from './logic.js?v=202701021312';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -724,11 +724,64 @@ function dismissedChallenges() {
   try { return JSON.parse(storageGet('challengesDismissed') || '[]'); } catch { return []; }
 }
 
+const CHALLENGE_LENGTHS = [7, 14, 21, 30, 66];
+const CHALLENGE_MIN_DAYS = 3;
+const CHALLENGE_MAX_DAYS = 100;
+
+// The "How long" part of a challenge form: a preset number of days, or an end date the person picks.
+// "start" is the form's start-date input. Returns the fields and a way to read the length in days.
+function challengeLengthFields(start, lengthDays, endDay) {
+  const preset = CHALLENGE_LENGTHS.includes(lengthDays);
+  const select = h('select', { class: 'input', name: 'length' },
+    CHALLENGE_LENGTHS.map((days) => h('option', { value: String(days), selected: preset && days === lengthDays }, `${days} ${tn(days, 'day')}`)),
+    h('option', { value: 'date', selected: !preset }, t('Until a date I pick')));
+  const end = h('input', { class: 'input', type: 'date', name: 'end' });
+  const note = h('p', { class: 'hint' });
+  const endField = field(t('Ends'), end);
+  endField.append(note);
+  const days = () => {
+    if (select.value !== 'date') return Number(select.value);
+    if (!start.value || !end.value) return NaN;
+    return Math.round((parseYmd(end.value) - parseYmd(start.value)) / 86400000) + 1;
+  };
+  const sync = () => {
+    const custom = select.value === 'date';
+    endField.hidden = !custom;
+    end.required = custom;
+    if (!start.value) return;
+    const first = parseYmd(start.value);
+    end.min = ymd(addDays(first, CHALLENGE_MIN_DAYS - 1));
+    end.max = ymd(addDays(first, CHALLENGE_MAX_DAYS - 1));
+    if (custom && !end.value) end.value = ymd(addDays(first, 29));
+    const count = days();
+    note.textContent = !custom || Number.isNaN(count) ? ''
+      : count < CHALLENGE_MIN_DAYS || count > CHALLENGE_MAX_DAYS
+        ? t('Pick an end date that makes the challenge {0} to {1} days long.', CHALLENGE_MIN_DAYS, CHALLENGE_MAX_DAYS)
+        : t('That makes it {0} long.', `${count} ${tn(count, 'day')}`);
+  };
+  if (!preset && endDay) end.value = endDay;
+  for (const input of [select, start, end]) { input.addEventListener('change', sync); input.addEventListener('input', sync); }
+  sync();
+  return {
+    fields: [field(t('How long'), select), endField],
+    // The length in days, or an error the form can show.
+    read() {
+      const count = days();
+      if (Number.isNaN(count) || count < CHALLENGE_MIN_DAYS || count > CHALLENGE_MAX_DAYS) {
+        return { error: new Error(t('Pick an end date that makes the challenge {0} to {1} days long.', CHALLENGE_MIN_DAYS, CHALLENGE_MAX_DAYS)) };
+      }
+      return { days: count };
+    },
+  };
+}
+
 function startChallengeDialog(group) {
   const now = today();
   const nextMonday = addDays(mondayOf(now), 7);
   const name = h('input', { class: 'input', name: 'name', required: true, maxlength: 60, placeholder: t('30 days of reading') });
   const habit = h('input', { class: 'input', name: 'habit', required: true, maxlength: 120, placeholder: t('Read 10 pages') });
+  const start = h('input', { class: 'input', type: 'date', name: 'start', required: true, min: ymd(now), max: ymd(addDays(now, 60)), value: ymd(nextMonday) });
+  const length = challengeLengthFields(start, 30, null);
   openDialog(
     t('Start a group challenge'),
     () => h('div', { class: 'stack' },
@@ -737,21 +790,22 @@ function startChallengeDialog(group) {
       }, ideaName))),
       field(t('Challenge name'), name),
       field(t('The one habit everyone does'), habit, t('Keep it small enough for a busy day.')),
-      field(t('How long'), h('select', { class: 'input', name: 'length' },
-        [7, 14, 21, 30, 66].map((days) => h('option', { value: String(days), selected: days === 30 }, `${days} ${tn(days, 'day')}`)))),
-      field(t('Starts'), h('input', { class: 'input', type: 'date', name: 'start', required: true, min: ymd(now), max: ymd(addDays(now, 60)), value: ymd(nextMonday) })),
+      field(t('Starts'), start),
+      ...length.fields,
       field(t('Which days'), h('select', { class: 'input', name: 'days' },
         h('option', { value: 'all' }, t('Every day')),
         h('option', { value: 'weekdays' }, t('Monday to Friday')))),
       h('p', { class: 'hint' }, t('Everyone in "{0}" is told about it and can choose to join. People who join see each other\'s daily tick for this one habit. Nothing else is shared.', group.name)),
     ),
     async (data) => {
+      const chosen = length.read();
+      if (chosen.error) return chosen;
       const result = await sb.rpc('start_challenge', {
         p_group: group.id,
         p_name: data.get('name'),
         p_habit: data.get('habit'),
         p_days: data.get('days') === 'weekdays' ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6],
-        p_length: Number(data.get('length')),
+        p_length: chosen.days,
         p_start: data.get('start'),
         p_today: ymd(today()),
       });
@@ -779,14 +833,15 @@ function editChallengeDialog(challenge) {
   const now = today();
   const upcoming = challenge.status === 'upcoming';
   const weekdays = challenge.days.length === 5 && !challenge.days.includes(0) && !challenge.days.includes(6);
+  const start = h('input', { class: 'input', type: 'date', name: 'start', required: true, min: ymd(now), max: ymd(addDays(now, 60)), value: challenge.start_day });
+  const length = challengeLengthFields(start, challenge.length_days, challenge.end_day);
   openDialog(
     t('Edit group challenge'),
     () => h('div', { class: 'stack' },
       field(t('Challenge name'), h('input', { class: 'input', name: 'name', required: true, maxlength: 60, value: challenge.name })),
       field(t('The one habit everyone does'), h('input', { class: 'input', name: 'habit', required: true, maxlength: 120, value: challenge.habit_title })),
-      upcoming && field(t('How long'), h('select', { class: 'input', name: 'length' },
-        [7, 14, 21, 30, 66].map((days) => h('option', { value: String(days), selected: days === challenge.length_days }, `${days} ${tn(days, 'day')}`)))),
-      upcoming && field(t('Starts'), h('input', { class: 'input', type: 'date', name: 'start', required: true, min: ymd(now), max: ymd(addDays(now, 60)), value: challenge.start_day })),
+      upcoming && field(t('Starts'), start),
+      ...(upcoming ? length.fields : []),
       upcoming && field(t('Which days'), h('select', { class: 'input', name: 'days' },
         h('option', { value: 'all', selected: !weekdays }, t('Every day')),
         h('option', { value: 'weekdays', selected: weekdays }, t('Monday to Friday')))),
@@ -795,12 +850,14 @@ function editChallengeDialog(challenge) {
         : t('The dates and days cannot change once a challenge has started. Everyone who joined sees the new name.')),
     ),
     async (data) => {
+      const chosen = upcoming ? length.read() : { days: challenge.length_days };
+      if (chosen.error) return chosen;
       const result = await sb.rpc('update_challenge', {
       p_challenge: challenge.id,
       p_name: data.get('name'),
       p_habit: data.get('habit'),
       p_days: upcoming ? (data.get('days') === 'weekdays' ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6]) : challenge.days,
-      p_length: upcoming ? Number(data.get('length')) : challenge.length_days,
+      p_length: chosen.days,
       p_start: upcoming ? data.get('start') : challenge.start_day,
       p_today: ymd(today()),
       });
