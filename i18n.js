@@ -688,5 +688,5 @@ const PL = {
  "Until a date I pick": "Do wybranej daty",
  "Ends": "Koniec",
  "That makes it {0} long.": "Wyzwanie potrwa {0}.",
- "Pick an end date that makes the challenge {0} to {1} days long.": "Wybierz datę końca tak, żeby wyzwanie trwało od {0} do {1} dni.",
+ "Pick an end date that makes the challenge at least {0} days long and no more than two years.": "Wybierz datę końca tak, żeby wyzwanie trwało co najmniej {0} dni i nie dłużej niż dwa lata.",
 };

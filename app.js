@@ -1,12 +1,12 @@
 // The Supabase library is a fixed copy in /vendor, loaded by index.html before this file.
 const { createClient } = globalThis.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701021312';
-import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701021312';
+import { SUPABASE_URL, SUPABASE_KEY, PUSH_PUBLIC_KEY } from './config.js?v=202701021323';
+import { t, tn, LANG, LOCALE, LANGUAGES, setLanguage } from './i18n.js?v=202701021323';
 import {
   ymd, startOfDay, addDays, mondayOf, isoWeek, dayOfYear, daysInYear,
   parseYmd, isPlanned, isWeekly, countsOn, lastWeekShort, missedRun, weekProgress, streakStats, yearCells,
   habitStart, dayScore, keptStats, keptCells, reviewWeek, daysInMonth, monthCells, keptMonthCells,
-} from './logic.js?v=202701021312';
+} from './logic.js?v=202701021323';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -726,7 +726,7 @@ function dismissedChallenges() {
 
 const CHALLENGE_LENGTHS = [7, 14, 21, 30, 66];
 const CHALLENGE_MIN_DAYS = 3;
-const CHALLENGE_MAX_DAYS = 100;
+const CHALLENGE_MAX_DAYS = 731; // two years
 
 // The "How long" part of a challenge form: a preset number of days, or an end date the person picks.
 // "start" is the form's start-date input. Returns the fields and a way to read the length in days.
@@ -756,7 +756,7 @@ function challengeLengthFields(start, lengthDays, endDay) {
     const count = days();
     note.textContent = !custom || Number.isNaN(count) ? ''
       : count < CHALLENGE_MIN_DAYS || count > CHALLENGE_MAX_DAYS
-        ? t('Pick an end date that makes the challenge {0} to {1} days long.', CHALLENGE_MIN_DAYS, CHALLENGE_MAX_DAYS)
+        ? t('Pick an end date that makes the challenge at least {0} days long and no more than two years.', CHALLENGE_MIN_DAYS)
         : t('That makes it {0} long.', `${count} ${tn(count, 'day')}`);
   };
   if (!preset && endDay) end.value = endDay;
@@ -768,7 +768,7 @@ function challengeLengthFields(start, lengthDays, endDay) {
     read() {
       const count = days();
       if (Number.isNaN(count) || count < CHALLENGE_MIN_DAYS || count > CHALLENGE_MAX_DAYS) {
-        return { error: new Error(t('Pick an end date that makes the challenge {0} to {1} days long.', CHALLENGE_MIN_DAYS, CHALLENGE_MAX_DAYS)) };
+        return { error: new Error(t('Pick an end date that makes the challenge at least {0} days long and no more than two years.', CHALLENGE_MIN_DAYS)) };
       }
       return { days: count };
     },

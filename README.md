@@ -79,7 +79,7 @@ People can switch on one daily notification on Profile. It is sent only when hab
 
 ## Group challenges
 
-- A challenge is one shared habit that a group does for 7, 14, 21, 30 or 66 days, or until an end date the starter picks (3 to 100 days, `0023_challenge_end_date.sql`). Anyone in the group can start one.
+- A challenge is one shared habit that a group does for 7, 14, 21, 30 or 66 days, or until an end date the starter picks (3 days to two years, `0023` and `0024`). Anyone in the group can start one.
 - Joining adds the habit to the person's own list. Only people who joined see each other's daily ticks for that habit.
 - The tables (`challenges`, `challenge_members`) are closed. Everything goes through database functions: `start_challenge`, `join_challenge`, `leave_challenge`, `close_challenge` and `challenge_board`.
 - Added by `supabase/migrations/0019_challenges.sql`. The `reminders` service sends the "new challenge" notification.
